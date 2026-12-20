@@ -1,0 +1,387 @@
+package id.aurora.launcher
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import id.aurora.launcher.logic.Accents
+import id.aurora.launcher.logic.AuroraSettings
+import id.aurora.launcher.logic.Dock
+import id.aurora.launcher.logic.GridMetrics
+import id.aurora.launcher.logic.Layout
+import id.aurora.launcher.logic.Paging
+import id.aurora.launcher.logic.glassAlpha
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+enum class Overlay { NONE, CONTROL, SEARCH, SETTINGS }
+
+private val DOCK_PREFERRED = listOf(
+    "com.google.android.dialer",
+    "com.google.android.apps.messaging",
+    "com.android.chrome",
+    "com.android.camera",
+    "com.transsion.camera",
+)
+
+@Composable
+fun AuroraHome(refreshKey: Int) {
+    val ctx = LocalContext.current
+    val store = remember { SettingsStore(ctx) }
+    var settings by remember { mutableStateOf(store.load()) }
+    fun update(s: AuroraSettings) {
+        settings = s.sanitized()
+        store.save(settings)
+    }
+
+    val dark = settings.theme.isDark(isSystemInDarkTheme())
+    val palette = remember(settings, dark) {
+        Palette(dark, Accents.color(settings.accentIndex), glassAlpha(settings.blur, dark))
+    }
+
+    // Ikon status bar mengikuti tema pilihan (bukan hanya tema sistem).
+    LaunchedEffect(dark) {
+        val style = if (dark) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        }
+        (ctx as? ComponentActivity)?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
+    val apps by produceState(emptyList<AppItem>(), ctx, refreshKey) { value = loadApps(ctx) }
+    val pages = remember(apps) { Paging.homePages(apps) }
+    val pageCount = pages.size + 1 // + App Library
+    val pager = rememberPagerState(pageCount = { pageCount })
+    val scope = rememberCoroutineScope()
+    var overlay by remember { mutableStateOf(Overlay.NONE) }
+
+    fun open(app: AppItem) {
+        ctx.packageManager.getLaunchIntentForPackage(app.pkg)?.let { ctx.startActivity(it) }
+        overlay = Overlay.NONE
+    }
+
+    BackHandler(enabled = overlay != Overlay.NONE || pager.currentPage != 0) {
+        if (overlay != Overlay.NONE) overlay = Overlay.NONE
+        else scope.launch { pager.animateScrollToPage(0) }
+    }
+
+    val dock = remember(apps) { Dock.pick(apps, DOCK_PREFERRED, Layout.DOCK_SIZE) }
+
+    Box(Modifier.fillMaxSize().background(palette.background)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // Area kanan-atas: ketuk atau geser turun = Pusat Kontrol.
+            Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.CenterEnd) {
+                ControlHandle(palette) { overlay = Overlay.CONTROL }
+            }
+
+            Clock(palette, GridMetrics.clockSize(LocalConfiguration.current.screenHeightDp.toFloat()), onLongPress = { overlay = Overlay.SETTINGS })
+
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
+                if (page < pages.size) {
+                    AppGrid(pages[page], palette, settings.showLabels, ::open)
+                } else {
+                    AppLibrary(apps, palette, ::open) { overlay = Overlay.SETTINGS }
+                }
+            }
+
+            SearchPill(palette) { overlay = Overlay.SEARCH }
+            PageDots(pageCount, pager.currentPage, palette)
+
+            GlassBar(palette) {
+                dock.forEach { app -> AppIcon(app, palette, showLabel = false) { open(app) } }
+            }
+        }
+
+        AnimatedVisibility(overlay == Overlay.CONTROL, enter = fadeIn(), exit = fadeOut()) {
+            ControlCenter(palette, onClose = { overlay = Overlay.NONE }, onAuroraSettings = { overlay = Overlay.SETTINGS })
+        }
+        AnimatedVisibility(overlay == Overlay.SEARCH, enter = fadeIn(), exit = fadeOut()) {
+            SearchOverlay(apps, palette, onClose = { overlay = Overlay.NONE }, onOpen = ::open)
+        }
+        AnimatedVisibility(overlay == Overlay.SETTINGS, enter = fadeIn(), exit = fadeOut()) {
+            SettingsOverlay(settings, palette, onChange = ::update, onClose = { overlay = Overlay.NONE })
+        }
+    }
+}
+
+@Composable
+private fun ControlHandle(p: Palette, onOpen: () -> Unit) {
+    var total by remember { mutableStateOf(0f) }
+    Box(
+        Modifier
+            .fillMaxWidth(0.5f)
+            .height(36.dp)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = { if (total > 60f) onOpen() },
+                    onDragCancel = { total = 0f },
+                ) { _, dy -> total += dy }
+            }
+            .clickable(onClick = onOpen),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Box(
+            Modifier
+                .padding(end = 24.dp)
+                .size(width = 40.dp, height = 5.dp)
+                .clip(CircleShape)
+                .background(p.text.copy(alpha = 0.45f)),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Clock(p: Palette, sizeSp: Float, onLongPress: () -> Unit) {
+    val now by produceState(LocalDateTime.now()) {
+        while (true) {
+            value = LocalDateTime.now()
+            delay(1000)
+        }
+    }
+    val locale = Locale.getDefault()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 8.dp)
+            .combinedClickable(onClick = {}, onLongClick = onLongPress),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)),
+            color = p.subtext,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            now.format(DateTimeFormatter.ofPattern("HH:mm", locale)),
+            color = p.text,
+            fontSize = sizeSp.sp,
+            fontWeight = FontWeight.Light,
+        )
+    }
+}
+
+@Composable
+private fun AppGrid(apps: List<AppItem>, p: Palette, showLabels: Boolean, onOpen: (AppItem) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        val slot = maxHeight.value / Layout.ROWS
+        val iconSize = GridMetrics.iconSize(slot).dp
+        val labels = showLabels && GridMetrics.labelsFit(slot)
+        val rows = apps.chunked(Layout.COLUMNS)
+        Column(Modifier.fillMaxSize()) {
+            // Selalu 6 slot baris setinggi sama: halaman yang isinya sedikit tetap rapi dari atas.
+            repeat(Layout.ROWS) { r ->
+                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    val row = rows.getOrNull(r).orEmpty()
+                    row.forEach { app ->
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            AppIcon(app, p, iconSize, showLabel = labels) { onOpen(app) }
+                        }
+                    }
+                    repeat(Layout.COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AppIcon(app: AppItem, p: Palette, size: Dp = 60.dp, showLabel: Boolean = true, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                .padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(
+                bitmap = app.icon,
+                contentDescription = app.label,
+                modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
+            )
+            if (showLabel) {
+                Text(
+                    app.label,
+                    color = p.text,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp).width(68.dp),
+                )
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Info aplikasi") }, onClick = {
+                menu = false
+                ctx.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            })
+            DropdownMenuItem(text = { Text("Copot pemasangan") }, onClick = {
+                menu = false
+                ctx.startActivity(
+                    Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            })
+        }
+    }
+}
+
+@Composable
+private fun AppLibrary(apps: List<AppItem>, p: Palette, onOpen: (AppItem) -> Unit, onSettings: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("App Library", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Pengaturan",
+                color = p.accent,
+                fontSize = 15.sp,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onSettings).padding(8.dp),
+            )
+        }
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(24.dp))
+                .background(p.glass),
+        ) {
+            items(apps.size, key = { apps[it].pkg }) { i ->
+                AppRow(apps[i], p, onOpen)
+            }
+        }
+    }
+}
+
+@Composable
+fun AppRow(app: AppItem, p: Palette, onOpen: (AppItem) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onOpen(app) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            bitmap = app.icon,
+            contentDescription = app.label,
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
+        )
+        Text(app.label, color = p.text, fontSize = 16.sp, modifier = Modifier.padding(start = 14.dp))
+    }
+}
+
+@Composable
+private fun SearchPill(p: Palette, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .padding(horizontal = 56.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .background(p.glass)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text("Cari", color = p.subtext, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun PageDots(count: Int, current: Int, p: Palette) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        repeat(count) { i ->
+            Box(
+                Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(p.text.copy(alpha = if (i == current) 0.95f else 0.35f)),
+            )
+        }
+    }
+}
+
+@Composable
+fun GlassBar(p: Palette, content: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(32.dp))
+            .background(p.glass)
+            .border(1.dp, p.border, RoundedCornerShape(32.dp))
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) { content() }
+}

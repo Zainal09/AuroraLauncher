@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aurora Launcher preview</title>
+<style>
+/* Pratinjau layout Aurora Launcher. 1 CSS px = 1 dp. Data halaman/dock/pencarian dari logika Kotlin asli. */
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;font-family:Roboto,"Noto Sans",system-ui,sans-serif}
+#phone{position:relative;overflow:hidden;color:var(--text)}
+.dark{--text:#fff;--sub:rgba(255,255,255,.7);--border:rgba(255,255,255,.18);--bg:linear-gradient(#1B1F3B,#3A2C5E,#0F3D4C);--panel:rgba(28,28,46,.95);--scrim:rgba(0,0,0,.45)}
+.light{--text:#111418;--sub:rgba(17,20,24,.7);--border:rgba(17,20,24,.18);--bg:linear-gradient(#DCE8FF,#F3E4FF,#D8F3F0);--panel:rgba(255,255,255,.96);--scrim:rgba(0,0,0,.25)}
+#phone{background:var(--bg)}
+.col{display:flex;flex-direction:column;height:100%}
+.status{height:28px;flex:none;font-size:12px;display:flex;justify-content:space-between;padding:6px 18px;opacity:.9}
+.handle{height:36px;flex:none;display:flex;justify-content:flex-end;align-items:center}
+.handle div{width:40px;height:5px;border-radius:9px;background:var(--text);opacity:.45;margin-right:24px;margin-left:auto}
+.clock{flex:none;text-align:center;padding:12px 0 8px}
+.clock .d{font-size:15px;font-weight:500;color:var(--sub)}
+.clock .t{font-size:72px;font-weight:300;line-height:1.15}
+.pager{flex:1;min-height:0;position:relative;overflow:hidden}
+/* kondisi apa adanya: Column SpaceEvenly */
+.grid{height:100%;padding:0 12px;display:flex;flex-direction:column;justify-content:space-evenly}
+.grid.fixed{justify-content:flex-start}
+.grid.fixed .row{flex:1;align-items:center}
+.row{display:flex;justify-content:space-evenly}
+.cell{flex:1;display:flex;justify-content:center}
+.cell.empty{visibility:hidden}
+.icon{display:flex;flex-direction:column;align-items:center;padding:4px;border-radius:16px}
+.icon .img{border-radius:14px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:22px;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.icon .lb{font-size:11px;width:68px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.pill{flex:none;margin:6px 56px;border-radius:50px;padding:8px;text-align:center;font-size:14px;color:var(--sub);background:var(--glass)}
+.dots{flex:none;display:flex;justify-content:center;padding:6px 0}
+.dots i{width:7px;height:7px;border-radius:50%;margin:0 4px;background:var(--text);opacity:.35}
+.dots i.on{opacity:.95}
+.dock{flex:none;margin:8px 16px;border-radius:32px;padding:12px 0;display:flex;justify-content:space-evenly;background:var(--glass);border:1px solid var(--border)}
+.nav{height:24px;flex:none}
+.lib{height:100%;padding:0 20px;display:flex;flex-direction:column}
+.lib h2{font-size:26px;font-weight:600;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.lib h2 span{font-size:15px;font-weight:400;color:var(--acc);padding:8px}
+.list{flex:1;overflow:hidden;border-radius:24px;background:var(--glass)}
+.li{display:flex;align-items:center;padding:10px 16px;font-size:16px}
+.li .img{width:44px;height:44px;border-radius:10px;margin-right:14px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+.scrim{position:absolute;inset:0;background:var(--scrim);padding-top:28px}
+.card{margin:12px 16px;border-radius:32px;background:var(--panel);border:1px solid var(--border);padding:20px}
+.card h3{font-size:20px;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.tile{height:76px;border-radius:20px;background:color-mix(in srgb,var(--text) 10%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--sub)}
+.tile b{font-size:15px;color:var(--text);margin-bottom:4px}
+.tile.on{background:var(--acc)}.tile.on *{color:#fff}
+.lab{font-size:13px;color:var(--sub);margin-top:18px}
+.slider{height:4px;border-radius:4px;background:color-mix(in srgb,var(--text) 20%,transparent);margin:14px 0;position:relative}
+.slider i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
+.slider u{position:absolute;top:-8px;width:20px;height:20px;border-radius:50%;background:var(--acc);margin-left:-10px}
+.chips{display:flex;gap:8px;margin-top:8px}
+.chip{border-radius:50px;padding:8px 16px;font-size:14px;background:color-mix(in srgb,var(--text) 10%,transparent)}
+.chip.on{background:var(--acc);color:#fff}
+.sw{display:flex;gap:12px;margin-top:8px}.sw i{width:34px;height:34px;border-radius:50%}.sw i.on{outline:3px solid var(--text);outline-offset:-3px}
+.done{margin-top:18px;border-radius:16px;background:var(--acc);color:#fff;text-align:center;padding:12px;font-weight:600}
+.sbar{margin:16px;border-radius:50px;background:var(--panel);padding:14px 20px;font-size:17px}
+.sres{margin:0 16px;border-radius:24px;background:var(--panel);overflow:hidden}
+.menu{position:absolute;background:#2b2b33;color:#fff;border-radius:6px;padding:8px 0;font-size:16px;box-shadow:0 4px 16px rgba(0,0,0,.5);min-width:180px}
+.menu div{padding:12px 16px}
+</style>
+</head>
+<body>
+<div id="phone"></div>
+<script src="data.js"></script>
+<script>
+const P = new URLSearchParams(location.search);
+const W = +(P.get('w')||412), H = +(P.get('h')||915);
+const state = P.get('state')||'home', page = +(P.get('page')||0);
+const theme = P.get('theme')||'dark', fixed = P.get('fixed')!=='0';
+const accIdx = +(P.get('acc')||0), blur = +(P.get('blur')||60);
+const labels = P.get('labels')!=='0';
+let iconSize = 60, showLab = true;
+const D = window.DATA, dark = theme==='dark';
+const acc = D.accents[accIdx];
+// rumus sama dengan glassAlpha() di Logic.kt
+const glass = (()=>{const t=blur/100;const b=.08+.22*t;return dark?b:b+.35})();
+const ph = document.getElementById('phone');
+ph.className = theme; ph.style.width=W+'px'; ph.style.height=H+'px';
+ph.style.setProperty('--acc',acc); ph.style.setProperty('--glass',`rgba(255,255,255,${glass})`);
+const hue = s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
+const img = (a,sz)=>`<div class="img" style="width:${sz}px;height:${sz}px;background:linear-gradient(135deg,hsl(${hue(a.l)} 70% 55%),hsl(${(hue(a.l)+40)%360} 70% 40%))">${a.l[0]}</div>`;
+const icon = (a,lab=true,sz=iconSize)=>`<div class="icon">${img(a,sz)}${lab&&labels&&showLab?`<div class="lb">${a.l}</div>`:''}</div>`;
+const grid = apps=>{
+  const rows=[];for(let i=0;i<apps.length;i+=D.columns)rows.push(apps.slice(i,i+D.columns));
+  if(fixed)while(rows.length<D.rows)rows.push([]);
+  return `<div class="grid ${fixed?'fixed':''}">${rows.map(r=>`<div class="row">${
+    Array.from({length:D.columns},(_,i)=>r[i]?`<div class="cell">${icon(r[i])}</div>`:`<div class="cell empty">${icon({l:'x'})}</div>`).join('')}</div>`).join('')}</div>`;
+};
+const li = a=>`<div class="li">${img(a,44).replace('class="img"','class="img" ').replace(/width:44px;height:44px;/,'')}${a.l}</div>`.replace('<div class="li"><div class="img"','<div class="li"><div class="img"');
+const libHTML = ()=>`<div class="lib"><h2>App Library<span>Pengaturan</span></h2><div class="list">${D.all.slice(0,14).map(a=>`<div class="li"><div class="img" style="background:hsl(${hue(a.l)} 65% 48%)">${a.l[0]}</div>${a.l}</div>`).join('')}</div></div>`;
+const now = '09:41';
+function build(){ let body;
+if(state==='library'){ body = libHTML(); }
+else { body = grid(D.pages[Math.min(page,D.pages.length-1)]); }
+const dots = Array.from({length:D.pageCount},(_,i)=>`<i class="${(state==='library'?D.pageCount-1:page)===i?'on':''}"></i>`).join('');
+let html = `<div class="col">
+  <div class="status"><span>${now}</span><span>5G ▮▮▮ 87%</span></div>
+  <div class="handle"><div></div></div>
+  <div class="clock"><div class="d">Minggu, 20 Desember</div><div class="t" style="font-size:${D.metrics.clock[Math.floor(H/5)*5]}px">${now}</div></div>
+  <div class="pager">${body}</div>
+  <div class="pill">Cari</div>
+  <div class="dots">${dots}</div>
+  <div class="dock">${D.dock.map(a=>icon(a,false,60)).join('')}</div>
+  <div class="nav"></div>
+</div>`;
+if(state==='control'){
+  const t=(i,l,on)=>`<div class="tile ${on?'on':''}"><b>${i}</b>${l}</div>`;
+  html+=`<div class="scrim"><div class="card"><h3>Pusat Kontrol</h3><div class="tiles">${t('Wi-Fi','Wi-Fi')}${t('BT','Bluetooth')}${t('Lampu','Senter',1)}${t('Pesawat','Mode pesawat')}${t('Kamera','Kamera')}${t('Aurora','Aurora')}</div><div class="lab">Volume media</div><div class="slider"><i style="width:55%"></i><u style="left:55%"></u></div></div></div>`;
+}
+if(state==='search'){
+  const q=P.get('q')||'kam', res=D.search[q]||[];
+  html+=`<div class="scrim"><div class="sbar">${q}</div><div class="sres">${res.map(a=>`<div class="li"><div class="img" style="background:hsl(${hue(a.l)} 65% 48%)">${a.l[0]}</div>${a.l}</div>`).join('')||'<div class="li">Tidak ditemukan</div>'}</div></div>`;
+}
+if(state==='settings'){
+  html+=`<div class="scrim"><div class="card"><h3>Pengaturan Aurora</h3>
+  <div class="lab">Tema</div><div class="chips"><span class="chip ${theme==='light'?'on':''}">Terang</span><span class="chip ${theme==='dark'?'on':''}">Gelap</span><span class="chip">Otomatis</span></div>
+  <div class="lab">Warna aksen</div><div class="sw">${D.accents.map((c,i)=>`<i class="${i===accIdx?'on':''}" style="background:${c}"></i>`).join('')}</div>
+  <div class="lab">Intensitas kaca: ${blur}%</div><div class="slider"><i style="width:${blur}%"></i><u style="left:${blur}%"></u></div>
+  <div class="lab" style="display:flex;justify-content:space-between;color:var(--text);font-size:16px">Tampilkan nama ikon<span>${labels?'ON':'OFF'}</span></div>
+  <div class="done">Selesai</div></div></div>`;
+}
+if(state==='menu'){
+  html+=`<div class="menu" style="left:${W/2-20}px;top:${H*0.42}px"><div>Info aplikasi</div><div>Copot pemasangan</div></div>`;
+}
+return html;}
+ph.innerHTML = build();
+// pass ke-2: ukur tinggi pager (sama seperti BoxWithConstraints.maxHeight), pakai angka dari Kotlin
+const slot = Math.floor(ph.querySelector('.pager').getBoundingClientRect().height/D.rows);
+if(fixed){ iconSize = D.metrics.icon[Math.max(30,Math.min(160,slot))]; showLab = D.metrics.fit[Math.max(30,Math.min(160,slot))]; ph.innerHTML = build(); }
+document.title = 'slot='+slot+' icon='+iconSize+' labels='+showLab;
+</script>
+</body>
+</html>

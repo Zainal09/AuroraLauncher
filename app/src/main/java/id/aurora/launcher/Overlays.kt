@@ -1,0 +1,298 @@
+package id.aurora.launcher
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.provider.MediaStore
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import id.aurora.launcher.logic.Accents
+import id.aurora.launcher.logic.AuroraSettings
+import id.aurora.launcher.logic.Search
+import id.aurora.launcher.logic.ThemeMode
+
+@Composable
+private fun Scrim(p: Palette, onClose: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(p.scrim)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+    ) { content() }
+}
+
+/** Menahan ketukan agar tidak menembus ke scrim di belakang panel. */
+private fun Modifier.consumeTaps() =
+    clickable(interactionSource = MutableInteractionSource(), indication = null, onClick = {})
+
+// ---------------------------------------------------------------- Pusat Kontrol
+
+private data class Tile(val icon: String, val label: String, val active: Boolean = false, val onClick: () -> Unit)
+
+@Composable
+fun ControlCenter(p: Palette, onClose: () -> Unit, onAuroraSettings: () -> Unit) {
+    val ctx = LocalContext.current
+    val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
+    var torchOn by remember { mutableStateOf(false) }
+
+    fun start(intent: Intent) {
+        try {
+            ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            onClose()
+        } catch (_: ActivityNotFoundException) {
+        }
+    }
+
+    val tiles = listOf(
+        Tile("Wi-Fi", "Wi-Fi") { start(Intent(Settings.Panel.ACTION_WIFI)) },
+        Tile("BT", "Bluetooth") { start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+        Tile("Lampu", "Senter", torchOn) { if (Torch.set(ctx, !torchOn)) torchOn = !torchOn },
+        Tile("Pesawat", "Mode pesawat") { start(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) },
+        Tile("Kamera", "Kamera") { start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
+        Tile("Aurora", "Aurora") { onAuroraSettings() },
+    )
+
+    Scrim(p, onClose) {
+        Column(
+            Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(32.dp))
+                .background(p.panel)
+                .border(1.dp, p.border, RoundedCornerShape(32.dp))
+                .consumeTaps()
+                .padding(20.dp),
+        ) {
+            Text("Pusat Kontrol", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                tiles.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { t -> TileView(t, p, Modifier.weight(1f)) }
+                    }
+                }
+            }
+            Text("Volume media", color = p.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 18.dp))
+            Slider(
+                value = volume,
+                onValueChange = {
+                    volume = it
+                    try {
+                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0)
+                    } catch (_: SecurityException) {
+                    }
+                },
+                valueRange = 0f..maxVol.toFloat(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TileView(t: Tile, p: Palette, modifier: Modifier) {
+    Column(
+        modifier
+            .height(76.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (t.active) p.accent else p.text.copy(alpha = 0.10f))
+            .clickable(onClick = t.onClick)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            t.icon,
+            color = if (t.active) Color.White else p.text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(t.label, color = if (t.active) Color.White else p.subtext, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+// ---------------------------------------------------------------- Pencarian
+
+@Composable
+fun SearchOverlay(apps: List<AppItem>, p: Palette, onClose: () -> Unit, onOpen: (AppItem) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val results = remember(apps, query) { Search.filter(apps, query) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    Scrim(p, onClose) {
+        Column(
+            Modifier
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(16.dp)
+                .consumeTaps(),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(p.panel)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+            ) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = p.text, fontSize = 17.sp),
+                    cursorBrush = SolidColor(p.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { results.firstOrNull()?.let(onOpen) }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("Cari aplikasi", color = p.subtext, fontSize = 17.sp)
+                        inner()
+                    },
+                )
+            }
+            if (query.isNotBlank()) {
+                Box(
+                    Modifier
+                        .padding(top = 12.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(p.panel),
+                ) {
+                    if (results.isEmpty()) {
+                        Text("Tidak ditemukan", color = p.subtext, modifier = Modifier.padding(20.dp))
+                    } else {
+                        LazyColumn {
+                            items(results.size, key = { results[it].pkg }) { i -> AppRow(results[i], p, onOpen) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Pengaturan
+
+@Composable
+fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) -> Unit, onClose: () -> Unit) {
+    Scrim(p, onClose) {
+        Column(
+            Modifier
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(16.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(p.panel)
+                .border(1.dp, p.border, RoundedCornerShape(28.dp))
+                .consumeTaps()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Pengaturan Aurora", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+
+            Text("Tema", color = p.subtext, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(ThemeMode.LIGHT to "Terang", ThemeMode.DARK to "Gelap", ThemeMode.AUTO to "Otomatis").forEach { (mode, name) ->
+                    val on = s.theme == mode
+                    Text(
+                        name,
+                        color = if (on) Color.White else p.text,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (on) p.accent else p.text.copy(alpha = 0.10f))
+                            .clickable { onChange(s.copy(theme = mode)) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            Text("Warna aksen", color = p.subtext, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Accents.COLORS.forEachIndexed { i, argb ->
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(argb))
+                            .border(if (i == s.accentIndex) 3.dp else 0.dp, p.text, CircleShape)
+                            .clickable { onChange(s.copy(accentIndex = i)) },
+                    )
+                }
+            }
+
+            Text("Intensitas kaca: ${s.blur}%", color = p.subtext, fontSize = 13.sp)
+            Slider(
+                value = s.blur.toFloat(),
+                onValueChange = { onChange(s.copy(blur = it.toInt())) },
+                valueRange = 0f..100f,
+            )
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tampilkan nama ikon", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Switch(checked = s.showLabels, onCheckedChange = { onChange(s.copy(showLabels = it)) })
+            }
+
+            Text(
+                "Selesai",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(p.accent)
+                    .clickable(onClick = onClose)
+                    .padding(vertical = 12.dp),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}

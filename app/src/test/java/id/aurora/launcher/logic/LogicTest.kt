@@ -1,0 +1,150 @@
+package id.aurora.launcher.logic
+
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.junit.Test
+
+private data class A(override val label: String, override val pkg: String = label.lowercase()) : AppRef
+
+private fun apps(n: Int) = (1..n).map { A("App %02d".format(it)) }
+
+class LogicTest {
+    // ---- Paging ----
+    @Test fun pageCount_noApps_onlyLibrary() = assertEquals(1, Paging.pageCount(0))
+    @Test fun pageCount_oneFullPage() = assertEquals(2, Paging.pageCount(24))
+    @Test fun pageCount_oneOverflow() = assertEquals(3, Paging.pageCount(25))
+    @Test fun pageCount_badPerPage() = assertEquals(1, Paging.pageCount(10, 0))
+
+    @Test fun homePages_sizes() {
+        val pages = Paging.homePages(apps(50))
+        assertEquals(listOf(24, 24, 2), pages.map { it.size })
+    }
+
+    @Test fun homePages_matchesPageCount() {
+        for (n in listOf(0, 1, 23, 24, 25, 48, 49, 100)) {
+            assertEquals(Paging.pageCount(n), Paging.homePages(apps(n)).size + 1, "n=$n")
+        }
+    }
+
+    @Test fun clampPage_bounds() {
+        assertEquals(0, Paging.clampPage(-3, 4))
+        assertEquals(3, Paging.clampPage(9, 4))
+        assertEquals(0, Paging.clampPage(5, 0))
+    }
+
+    // ---- Search ----
+    private val sample = listOf(A("Kamera"), A("Kalkulator"), A("Google Maps"), A("Peta Kamera Lama"), A("WhatsApp"))
+
+    @Test fun search_emptyQuery_noResults() {
+        assertTrue(Search.filter(sample, "").isEmpty())
+        assertTrue(Search.filter(sample, "   ").isEmpty())
+    }
+
+    @Test fun search_prefixBeforeContains() {
+        val r = Search.filter(sample, "kam").map { it.label }
+        assertEquals(listOf("Kamera", "Peta Kamera Lama"), r)
+    }
+
+    @Test fun search_exactFirst() {
+        val r = Search.filter(listOf(A("Mapsku"), A("Maps")), "maps").map { it.label }
+        assertEquals(listOf("Maps", "Mapsku"), r)
+    }
+
+    @Test fun search_wordPrefix() {
+        assertEquals(listOf("Google Maps"), Search.filter(sample, "maps").map { it.label })
+    }
+
+    @Test fun search_caseInsensitive() {
+        assertEquals(listOf("WhatsApp"), Search.filter(sample, "WHATS").map { it.label })
+    }
+
+    @Test fun search_noMatch() = assertTrue(Search.filter(sample, "zzz").isEmpty())
+
+    // ---- Dock ----
+    @Test fun dock_preferredOrderKept() {
+        val list = listOf(A("A", "a"), A("B", "b"), A("C", "c"), A("D", "d"), A("E", "e"))
+        assertEquals(listOf("c", "a", "b", "d"), Dock.pick(list, listOf("c", "a"), 4).map { it.pkg })
+    }
+
+    @Test fun dock_fillsRemainder() {
+        val list = listOf(A("A", "a"), A("B", "b"), A("C", "c"))
+        assertEquals(listOf("b", "a", "c"), Dock.pick(list, listOf("b"), 3).map { it.pkg })
+    }
+
+    @Test fun dock_missingPreferredIgnored() {
+        val list = listOf(A("A", "a"), A("B", "b"))
+        assertEquals(listOf("a", "b"), Dock.pick(list, listOf("zzz"), 4).map { it.pkg })
+    }
+
+    @Test fun dock_noDuplicates() {
+        val list = listOf(A("A", "a"), A("B", "b"))
+        assertEquals(listOf("a", "b"), Dock.pick(list, listOf("a", "a"), 2).map { it.pkg })
+    }
+
+    @Test fun dock_sizeZero() = assertTrue(Dock.pick(apps(5), emptyList(), 0).isEmpty())
+
+    // ---- Settings / tema ----
+    @Test fun settings_sanitizeClamps() {
+        val s = AuroraSettings(accentIndex = 99, blur = 500).sanitized()
+        assertEquals(Accents.COLORS.lastIndex, s.accentIndex)
+        assertEquals(100, s.blur)
+        assertEquals(0, AuroraSettings(accentIndex = -4, blur = -1).sanitized().accentIndex)
+        assertEquals(0, AuroraSettings(blur = -1).sanitized().blur)
+    }
+
+    @Test fun theme_fromNameFallsBackToAuto() {
+        assertEquals(ThemeMode.AUTO, ThemeMode.fromName(null))
+        assertEquals(ThemeMode.AUTO, ThemeMode.fromName("RUSAK"))
+        assertEquals(ThemeMode.DARK, ThemeMode.fromName("DARK"))
+    }
+
+    @Test fun theme_isDark() {
+        assertTrue(ThemeMode.DARK.isDark(false))
+        assertTrue(!ThemeMode.LIGHT.isDark(true))
+        assertTrue(ThemeMode.AUTO.isDark(true))
+        assertTrue(!ThemeMode.AUTO.isDark(false))
+    }
+
+    @Test fun glassAlpha_rangeAndMonotonic() {
+        var prev = -1f
+        for (b in 0..100 step 10) {
+            val a = glassAlpha(b, true)
+            assertTrue(a in 0.08f..0.30001f, "alpha=$a")
+            assertTrue(a >= prev)
+            prev = a
+        }
+        assertTrue(glassAlpha(50, false) > glassAlpha(50, true))
+        assertTrue(glassAlpha(100, false) <= 1f)
+    }
+
+    @Test fun accents_sixColors() = assertEquals(6, Accents.COLORS.size)
+
+    // ---- GridMetrics ----
+    @Test fun metrics_iconSizeClamped() {
+        assertEquals(60f, GridMetrics.iconSize(200f))
+        assertEquals(40f, GridMetrics.iconSize(10f))
+        assertEquals(50f, GridMetrics.iconSize(78f))
+    }
+
+    @Test fun metrics_sixRowsAlwaysFitWhenLabelsShown() {
+        // Bila label tampil, ikon + label tidak boleh melebihi slot.
+        for (slot in 60..140) {
+            val h = slot.toFloat()
+            if (GridMetrics.labelsFit(h)) {
+                assertTrue(GridMetrics.iconSize(h) + GridMetrics.LABEL_BLOCK <= h + 0.001f, "slot=$slot")
+            } else {
+                assertTrue(GridMetrics.iconSize(h) + 8f <= h + 0.001f || h < 48f, "slot=$slot")
+            }
+        }
+    }
+
+    @Test fun metrics_labelsHiddenOnTightSlots() {
+        assertTrue(!GridMetrics.labelsFit(60f))
+        assertTrue(GridMetrics.labelsFit(90f))
+    }
+
+    @Test fun metrics_clockShrinksOnShortScreens() {
+        assertEquals(56f, GridMetrics.clockSize(740f))
+        assertEquals(72f, GridMetrics.clockSize(915f))
+    }
+}
