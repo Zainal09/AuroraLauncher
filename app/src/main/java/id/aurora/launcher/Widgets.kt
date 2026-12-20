@@ -85,10 +85,15 @@ class WidgetController(private val activity: ComponentActivity) {
     }
 
     /** Widget layar utama yang terpasang di perangkat. */
-    fun providers(): List<AppWidgetProviderInfo> =
-        manager.installedProviders.filter {
-            (it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0
+    fun providers(): List<AppWidgetProviderInfo> {
+        val all = try {
+            manager.installedProviders.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
         }
+        val home = all.filter { (it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0 }
+        return home.ifEmpty { all }
+    }
 
     @Suppress("DEPRECATION")
     fun add(provider: AppWidgetProviderInfo) {
@@ -105,6 +110,7 @@ class WidgetController(private val activity: ComponentActivity) {
                 activity.startActivityForResult(intent, REQ_BIND)
             } catch (_: Exception) {
                 discard(id)
+                android.widget.Toast.makeText(activity, "Widget tidak bisa dipasang", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -287,8 +293,18 @@ fun WidgetPicker(ctrl: WidgetController, p: Palette, onPick: (AppWidgetProviderI
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
+            Text(
+                "${entries.size} widget tersedia",
+                color = p.subtext,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
             if (entries.isEmpty()) {
-                Text("Tidak ada widget yang tersedia.", color = p.subtext, modifier = Modifier.padding(20.dp))
+                Text(
+                    "Tidak ada widget terdeteksi di perangkat ini. Pasang aplikasi yang punya widget (jam, cuaca, kalender) lalu coba lagi.",
+                    color = p.subtext,
+                    modifier = Modifier.padding(20.dp),
+                )
             } else {
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(entries.size) { i ->
