@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -54,12 +56,13 @@ import androidx.compose.ui.unit.sp
 import id.aurora.launcher.logic.Accents
 import id.aurora.launcher.logic.AuroraSettings
 import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.GridSize
 import id.aurora.launcher.logic.IconPaths
 import id.aurora.launcher.logic.Search
 import id.aurora.launcher.logic.ThemeMode
 
 @Composable
-private fun Scrim(p: Palette, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun Scrim(p: Palette, onClose: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
@@ -69,7 +72,7 @@ private fun Scrim(p: Palette, onClose: () -> Unit, content: @Composable () -> Un
 }
 
 /** Menahan ketukan agar tidak menembus ke scrim di belakang panel. */
-private fun Modifier.consumeTaps() =
+internal fun Modifier.consumeTaps() =
     clickable(interactionSource = MutableInteractionSource(), indication = null, onClick = {})
 
 // ---------------------------------------------------------------- Pusat Kontrol
@@ -232,6 +235,7 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                 .background(p.panel)
                 .border(1.dp, p.border, RoundedCornerShape(28.dp))
                 .consumeTaps()
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -271,6 +275,23 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                 }
             }
 
+            Text("Ukuran grid", color = p.subtext, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GridSize.entries.forEach { g ->
+                    val on = s.grid == g
+                    Text(
+                        g.label,
+                        color = if (on) Color.White else p.text,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (on) p.accent else p.text.copy(alpha = 0.10f))
+                            .clickable { onChange(s.copy(grid = g)) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
             Text("Warna aksen", color = p.subtext, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Accents.COLORS.forEachIndexed { i, argb ->
@@ -295,6 +316,34 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tampilkan nama ikon", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
                 Switch(checked = s.showLabels, onCheckedChange = { onChange(s.copy(showLabels = it)) })
+            }
+
+            val ctx = LocalContext.current
+            val granted = isNotificationAccessGranted(ctx)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Badge notifikasi", color = p.text, fontSize = 16.sp)
+                    Text(if (granted) "Aktif" else "Perlu izin akses notifikasi", color = p.subtext, fontSize = 12.sp)
+                }
+                if (!granted) {
+                    Text(
+                        "Izinkan",
+                        color = p.accent,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                try {
+                                    ctx.startActivity(
+                                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                } catch (_: ActivityNotFoundException) {
+                                }
+                            }
+                            .padding(8.dp),
+                    )
+                }
             }
 
             Text(

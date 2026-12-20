@@ -28,6 +28,22 @@ object Paging {
         return (appCount + perPage - 1) / perPage + 1
     }
 
+    /** Halaman 0 = widget, lalu halaman home, terakhir App Library. */
+    const val HOME_START = 1
+
+    enum class Kind { WIDGETS, HOME, LIBRARY }
+
+    fun totalPages(appCount: Int, perPage: Int): Int = pageCount(appCount, perPage) + 1
+
+    fun kind(page: Int, homePageCount: Int): Kind = when {
+        page <= 0 -> Kind.WIDGETS
+        page <= homePageCount -> Kind.HOME
+        else -> Kind.LIBRARY
+    }
+
+    /** Indeks halaman home (mulai 0) untuk posisi pager [page]. */
+    fun homeIndex(page: Int): Int = page - HOME_START
+
     fun clampPage(page: Int, pageCount: Int): Int = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
 }
 
@@ -81,6 +97,18 @@ enum class ThemeMode {
     }
 }
 
+enum class GridSize(val columns: Int, val rows: Int, val label: String) {
+    G4X5(4, 5, "4x5"),
+    G4X6(4, 6, "4x6"),
+    G5X6(5, 6, "5x6");
+
+    val perPage: Int get() = columns * rows
+
+    companion object {
+        fun fromName(name: String?): GridSize = entries.firstOrNull { it.name == name } ?: G4X6
+    }
+}
+
 enum class BackgroundMode {
     AURORA, WALLPAPER;
 
@@ -109,6 +137,7 @@ data class AuroraSettings(
     val theme: ThemeMode = ThemeMode.AUTO,
     val showLabels: Boolean = true,
     val background: BackgroundMode = BackgroundMode.AURORA,
+    val grid: GridSize = GridSize.G4X6,
 ) {
     fun sanitized(): AuroraSettings = copy(
         accentIndex = accentIndex.coerceIn(0, Accents.COLORS.lastIndex),
@@ -131,6 +160,13 @@ object GridMetrics {
 
     /** Ukuran ikon (dp) untuk satu slot baris setinggi [slotHeight] dp. */
     fun iconSize(slotHeight: Float): Float = (slotHeight - LABEL_BLOCK).coerceIn(MIN_ICON, MAX_ICON)
+
+    /** Ikon juga tidak boleh lebih lebar dari slot kolomnya (penting untuk grid 5 kolom di layar sempit). */
+    fun iconSize(slotHeight: Float, slotWidth: Float): Float =
+        minOf(iconSize(slotHeight), (slotWidth - 12f).coerceAtLeast(MIN_ICON))
+
+    /** Lebar label nama ikon (dp), maksimal 68. */
+    fun labelWidth(slotWidth: Float): Float = (slotWidth - 8f).coerceIn(40f, 68f)
 
     /** Nama ikon hanya ditampilkan bila slot cukup tinggi. */
     fun labelsFit(slotHeight: Float): Boolean = slotHeight >= MIN_ICON + LABEL_BLOCK
@@ -159,4 +195,28 @@ object Effects {
 
     /** Gelapkan wallpaper sistem sedikit supaya teks putih tetap terbaca. */
     fun wallpaperScrim(dark: Boolean): Float = if (dark) 0.28f else 0.12f
+}
+
+/** Daftar id widget tersimpan sebagai teks "12,15,20". */
+object WidgetIds {
+    fun decode(text: String?): List<Int> =
+        text.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.distinct()
+
+    fun encode(ids: List<Int>): String = ids.joinToString(",")
+    fun add(ids: List<Int>, id: Int): List<Int> = if (id in ids) ids else ids + id
+    fun remove(ids: List<Int>, id: Int): List<Int> = ids - id
+}
+
+data class NotifInfo(val pkg: String, val ongoing: Boolean, val groupSummary: Boolean)
+
+object Badges {
+    /** Hitung notifikasi per aplikasi. Notifikasi berjalan (musik, unduhan) dan ringkasan grup tidak dihitung. */
+    fun count(list: List<NotifInfo>): Map<String, Int> =
+        list.filter { !it.ongoing && !it.groupSummary }.groupingBy { it.pkg }.eachCount()
+
+    fun label(n: Int): String = when {
+        n <= 0 -> ""
+        n > 99 -> "99+"
+        else -> n.toString()
+    }
 }

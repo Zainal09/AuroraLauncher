@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -45,6 +47,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -62,6 +65,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,7 +73,9 @@ import androidx.compose.ui.unit.sp
 import id.aurora.launcher.logic.Accents
 import id.aurora.launcher.logic.AuroraSettings
 import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.Badges
 import id.aurora.launcher.logic.Effects
+import id.aurora.launcher.logic.GridSize
 import id.aurora.launcher.logic.Dock
 import id.aurora.launcher.logic.GridMetrics
 import id.aurora.launcher.logic.IconPaths
@@ -82,7 +88,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Overlay { NONE, CONTROL, SEARCH, SETTINGS }
+enum class Overlay { NONE, CONTROL, SEARCH, SETTINGS, WIDGETS }
 
 private val DOCK_PREFERRED = listOf(
     "com.google.android.dialer",
@@ -93,7 +99,7 @@ private val DOCK_PREFERRED = listOf(
 )
 
 @Composable
-fun AuroraHome(refreshKey: Int) {
+fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
     val ctx = LocalContext.current
     val store = remember { SettingsStore(ctx) }
     var settings by remember { mutableStateOf(store.load()) }
@@ -118,9 +124,11 @@ fun AuroraHome(refreshKey: Int) {
     }
 
     val apps by produceState(emptyList<AppItem>(), ctx, refreshKey) { value = loadApps(ctx) }
-    val pages = remember(apps) { Paging.homePages(apps) }
-    val pageCount = pages.size + 1 // + App Library
-    val pager = rememberPagerState(pageCount = { pageCount })
+    val grid = settings.grid
+    val pages = remember(apps, grid) { Paging.homePages(apps, grid.perPage) }
+    val pageCount = pages.size + 2 // widget + halaman home + App Library
+    val pager = rememberPagerState(initialPage = Paging.HOME_START, pageCount = { pageCount })
+    val badges by BadgeStore.counts.collectAsState()
     val scope = rememberCoroutineScope()
     var overlay by remember { mutableStateOf(Overlay.NONE) }
 
@@ -136,9 +144,9 @@ fun AuroraHome(refreshKey: Int) {
         overlay = Overlay.NONE
     }
 
-    BackHandler(enabled = overlay != Overlay.NONE || pager.currentPage != 0) {
+    BackHandler(enabled = overlay != Overlay.NONE || pager.currentPage != Paging.HOME_START) {
         if (overlay != Overlay.NONE) overlay = Overlay.NONE
-        else scope.launch { pager.animateScrollToPage(0) }
+        else scope.launch { pager.animateScrollToPage(Paging.HOME_START) }
     }
 
     val dock = remember(apps) { Dock.pick(apps, DOCK_PREFERRED, Layout.DOCK_SIZE) }
@@ -182,10 +190,10 @@ fun AuroraHome(refreshKey: Int) {
                         scaleY = scaleX
                     },
                 ) {
-                    if (page < pages.size) {
-                        AppGrid(pages[page], palette, settings.showLabels, ::open)
-                    } else {
-                        AppLibrary(apps, palette, ::open) { overlay = Overlay.SETTINGS }
+                    when (Paging.kind(page, pages.size)) {
+                        Paging.Kind.WIDGETS -> WidgetsPage(widgets, palette) { overlay = Overlay.WIDGETS }
+                        Paging.Kind.HOME -> AppGrid(pages[Paging.homeIndex(page)], palette, settings.showLabels, grid, badges, ::open)
+                        Paging.Kind.LIBRARY -> AppLibrary(apps, palette, ::open) { overlay = Overlay.SETTINGS }
                     }
                 }
             }
@@ -194,7 +202,7 @@ fun AuroraHome(refreshKey: Int) {
             PageDots(pageCount, pager.currentPage, palette)
 
             GlassBar(palette) {
-                dock.forEach { app -> AppIcon(app, palette, showLabel = false) { open(app) } }
+                dock.forEach { app -> AppIcon(app, palette, showLabel = false, badge = badges[app.pkg] ?: 0) { open(app) } }
             }
         }
 
@@ -206,6 +214,9 @@ fun AuroraHome(refreshKey: Int) {
         }
         AnimatedVisibility(overlay == Overlay.SETTINGS, enter = fadeIn(), exit = fadeOut()) {
             SettingsOverlay(settings, palette, onChange = ::update, onClose = { overlay = Overlay.NONE })
+        }
+        AnimatedVisibility(overlay == Overlay.WIDGETS, enter = fadeIn(), exit = fadeOut()) {
+            WidgetPicker(widgets, palette, onPick = { overlay = Overlay.NONE; widgets.add(it) }, onClose = { overlay = Overlay.NONE })
         }
     }
 }
@@ -270,23 +281,32 @@ private fun Clock(p: Palette, sizeSp: Float, onLongPress: () -> Unit) {
 }
 
 @Composable
-private fun AppGrid(apps: List<AppItem>, p: Palette, showLabels: Boolean, onOpen: (AppItem) -> Unit) {
+private fun AppGrid(
+    apps: List<AppItem>,
+    p: Palette,
+    showLabels: Boolean,
+    grid: GridSize,
+    badges: Map<String, Int>,
+    onOpen: (AppItem) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        val slot = maxHeight.value / Layout.ROWS
-        val iconSize = GridMetrics.iconSize(slot).dp
+        val slot = maxHeight.value / grid.rows
+        val slotW = maxWidth.value / grid.columns
+        val iconSize = GridMetrics.iconSize(slot, slotW).dp
+        val labelW = GridMetrics.labelWidth(slotW).dp
         val labels = showLabels && GridMetrics.labelsFit(slot)
-        val rows = apps.chunked(Layout.COLUMNS)
+        val rows = apps.chunked(grid.columns)
         Column(Modifier.fillMaxSize()) {
             // Selalu 6 slot baris setinggi sama: halaman yang isinya sedikit tetap rapi dari atas.
-            repeat(Layout.ROWS) { r ->
+            repeat(grid.rows) { r ->
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     val row = rows.getOrNull(r).orEmpty()
                     row.forEach { app ->
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            AppIcon(app, p, iconSize, showLabel = labels) { onOpen(app) }
+                            AppIcon(app, p, iconSize, showLabel = labels, labelWidth = labelW, badge = badges[app.pkg] ?: 0) { onOpen(app) }
                         }
                     }
-                    repeat(Layout.COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(grid.columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -295,7 +315,15 @@ private fun AppGrid(apps: List<AppItem>, p: Palette, showLabels: Boolean, onOpen
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AppIcon(app: AppItem, p: Palette, size: Dp = 60.dp, showLabel: Boolean = true, onClick: () -> Unit) {
+fun AppIcon(
+    app: AppItem,
+    p: Palette,
+    size: Dp = 60.dp,
+    showLabel: Boolean = true,
+    labelWidth: Dp = 68.dp,
+    badge: Int = 0,
+    onClick: () -> Unit,
+) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -306,11 +334,30 @@ fun AppIcon(app: AppItem, p: Palette, size: Dp = 60.dp, showLabel: Boolean = tru
                 .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Image(
-                bitmap = app.icon,
-                contentDescription = app.label,
-                modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
-            )
+            Box {
+                Image(
+                    bitmap = app.icon,
+                    contentDescription = app.label,
+                    modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
+                )
+                if (badge > 0) {
+                    Text(
+                        Badges.label(badge),
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 6.dp, y = (-6).dp)
+                            .defaultMinSize(minWidth = 20.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFFF3B30))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             if (showLabel) {
                 Text(
                     app.label,
@@ -318,7 +365,7 @@ fun AppIcon(app: AppItem, p: Palette, size: Dp = 60.dp, showLabel: Boolean = tru
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp).width(68.dp),
+                    modifier = Modifier.padding(top = 4.dp).width(labelWidth),
                 )
             }
         }

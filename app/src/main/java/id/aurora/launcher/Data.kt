@@ -10,6 +10,7 @@ import androidx.core.graphics.drawable.toBitmap
 import id.aurora.launcher.logic.AppRef
 import id.aurora.launcher.logic.AuroraSettings
 import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.GridSize
 import id.aurora.launcher.logic.ThemeMode
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ class SettingsStore(ctx: Context) {
         theme = ThemeMode.fromName(sp.getString("theme", null)),
         showLabels = sp.getBoolean("labels", true),
         background = BackgroundMode.fromName(sp.getString("bg", null)),
+        grid = GridSize.fromName(sp.getString("grid", null)),
     ).sanitized()
 
     fun save(s: AuroraSettings) {
@@ -55,6 +57,7 @@ class SettingsStore(ctx: Context) {
             .putString("theme", s.theme.name)
             .putBoolean("labels", s.showLabels)
             .putString("bg", s.background.name)
+            .putString("grid", s.grid.name)
             .apply()
     }
 }

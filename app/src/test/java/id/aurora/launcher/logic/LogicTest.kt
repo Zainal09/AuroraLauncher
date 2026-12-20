@@ -194,4 +194,98 @@ class LogicTest {
             assertTrue(d.all { it.isDigit() || it in "MmLlHhVvCcSsQqTtAaZz .,-" }, "$name berisi karakter aneh")
         }
     }
+
+    // ---- Grid size ----
+    @Test fun grid_perPage() {
+        assertEquals(20, GridSize.G4X5.perPage)
+        assertEquals(24, GridSize.G4X6.perPage)
+        assertEquals(30, GridSize.G5X6.perPage)
+    }
+
+    @Test fun grid_fromNameFallsBack() {
+        assertEquals(GridSize.G4X6, GridSize.fromName(null))
+        assertEquals(GridSize.G4X6, GridSize.fromName("RUSAK"))
+        assertEquals(GridSize.G5X6, GridSize.fromName("G5X6"))
+    }
+
+    @Test fun grid_pagesChangeWithSize() {
+        val a = apps(50)
+        assertEquals(3, Paging.homePages(a, GridSize.G4X5.perPage).size)
+        assertEquals(3, Paging.homePages(a, GridSize.G4X6.perPage).size)
+        assertEquals(2, Paging.homePages(a, GridSize.G5X6.perPage).size)
+        assertEquals(5, Paging.totalPages(50, GridSize.G4X5.perPage)) // widget + 3 home + library
+        assertEquals(4, Paging.totalPages(50, GridSize.G5X6.perPage)) // widget + 2 home + library
+    }
+
+    @Test fun metrics_iconNeverWiderThanSlot() {
+        // 5 kolom di layar 360dp: slot lebar sekitar 69dp
+        assertTrue(GridMetrics.iconSize(100f, 69f) <= 69f - 12f + 0.001f)
+        assertEquals(60f, GridMetrics.iconSize(100f, 100f))
+        assertTrue(GridMetrics.iconSize(100f, 10f) >= GridMetrics.MIN_ICON)
+    }
+
+    @Test fun metrics_labelWidthBounds() {
+        assertEquals(68f, GridMetrics.labelWidth(200f))
+        assertEquals(40f, GridMetrics.labelWidth(10f))
+        assertEquals(62f, GridMetrics.labelWidth(70f))
+    }
+
+    // ---- Halaman widget ----
+    @Test fun pages_kinds() {
+        assertEquals(Paging.Kind.WIDGETS, Paging.kind(0, 3))
+        assertEquals(Paging.Kind.HOME, Paging.kind(1, 3))
+        assertEquals(Paging.Kind.HOME, Paging.kind(3, 3))
+        assertEquals(Paging.Kind.LIBRARY, Paging.kind(4, 3))
+        assertEquals(Paging.Kind.LIBRARY, Paging.kind(1, 0)) // belum ada aplikasi
+    }
+
+    @Test fun pages_homeIndexAndTotal() {
+        assertEquals(0, Paging.homeIndex(1))
+        assertEquals(2, Paging.homeIndex(3))
+        assertEquals(Paging.pageCount(24) + 1, Paging.totalPages(24, 24)) // widget + home + library = 3
+        assertEquals(2, Paging.totalPages(0, 24)) // widget + library
+    }
+
+    // ---- Widget ids ----
+    @Test fun widgetIds_roundTrip() {
+        val ids = listOf(3, 7, 12)
+        assertEquals(ids, WidgetIds.decode(WidgetIds.encode(ids)))
+        assertEquals("", WidgetIds.encode(emptyList()))
+    }
+
+    @Test fun widgetIds_decodeIsForgiving() {
+        assertEquals(emptyList(), WidgetIds.decode(null))
+        assertEquals(emptyList(), WidgetIds.decode(""))
+        assertEquals(listOf(1, 2), WidgetIds.decode(" 1, x ,2,,2"))
+    }
+
+    @Test fun widgetIds_addRemove() {
+        assertEquals(listOf(1, 2), WidgetIds.add(listOf(1), 2))
+        assertEquals(listOf(1), WidgetIds.add(listOf(1), 1))
+        assertEquals(listOf(1), WidgetIds.remove(listOf(1, 2), 2))
+        assertEquals(listOf(1), WidgetIds.remove(listOf(1), 99))
+    }
+
+    // ---- Badge ----
+    @Test fun badges_countPerApp() {
+        val m = Badges.count(
+            listOf(
+                NotifInfo("wa", false, false), NotifInfo("wa", false, false), NotifInfo("wa", false, true),
+                NotifInfo("spotify", true, false), NotifInfo("gmail", false, false),
+            ),
+        )
+        assertEquals(mapOf("wa" to 2, "gmail" to 1), m)
+    }
+
+    @Test fun badges_emptyList() = assertTrue(Badges.count(emptyList()).isEmpty())
+
+    @Test fun badges_label() {
+        assertEquals("", Badges.label(0))
+        assertEquals("", Badges.label(-3))
+        assertEquals("7", Badges.label(7))
+        assertEquals("99", Badges.label(99))
+        assertEquals("99+", Badges.label(100))
+    }
+
+    @Test fun settings_defaultGridIs4x6() = assertEquals(GridSize.G4X6, AuroraSettings().grid)
 }

@@ -57,6 +57,8 @@ body{background:#000;font-family:Roboto,"Noto Sans",system-ui,sans-serif}
 .chip{border-radius:50px;padding:8px 16px;font-size:14px;background:color-mix(in srgb,var(--text) 10%,transparent)}
 .chip.on{background:var(--acc);color:#fff}
 .sw{display:flex;gap:12px;margin-top:8px}.sw i{width:34px;height:34px;border-radius:50%}.sw i.on{outline:3px solid var(--text);outline-offset:-3px}
+.bdg{position:absolute;top:-6px;right:-6px;min-width:20px;box-sizing:border-box;padding:2px 6px;border-radius:50px;background:#FF3B30;color:#fff;font:700 11px sans-serif;text-align:center}
+.wcard{border-radius:24px;background:var(--glass);padding:14px 18px;margin-bottom:12px;color:var(--text)}
 .done{margin-top:18px;border-radius:16px;background:var(--acc);color:#fff;text-align:center;padding:12px;font-weight:600}
 .sbar{margin:16px;border-radius:50px;background:var(--panel);padding:14px 20px;font-size:17px}
 .sres{margin:0 16px;border-radius:24px;background:var(--panel);overflow:hidden}
@@ -76,6 +78,10 @@ const accIdx = +(P.get('acc')||0), blur = +(P.get('blur')||60);
 const labels = P.get('labels')!=='0';
 let iconSize = 60, showLab = true;
 const D = window.DATA, dark = theme==='dark';
+const gq=(P.get('grid')||'4x6').split('x').map(Number); D.columns=gq[0]; D.rows=gq[1];
+{const per=D.columns*D.rows, all=D.pages.flat(); D.pages=[];for(let i=0;i<all.length;i+=per)D.pages.push(all.slice(i,i+per)); D.pageCount=D.pages.length+2;}
+const badgeOn=P.get('badge')==='1', BADGES={Chrome:3,Gmail:120,Dana:1,Foto:12};
+const bd=a=>badgeOn&&BADGES[a.l]?`<b class="bdg">${BADGES[a.l]>99?'99+':BADGES[a.l]}</b>`:'';
 const sdk = +(P.get('sdk')||35), bgMode = P.get('bg')||'aurora';
 const canBlur = sdk >= D.fx.blurMinSdk;
 const svg=(k,c,s)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="flex:none"><path d="${D.icons[k]}" fill="${c}"/></svg>`;
@@ -89,7 +95,7 @@ ph.style.setProperty('--panel', dark ? `rgba(28,28,46,${pa})` : `rgba(255,255,25
 ph.style.setProperty('--acc',acc); ph.style.setProperty('--glass',`rgba(255,255,255,${glass})`);
 const hue = s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
 const img = (a,sz)=>`<div class="img" style="width:${sz}px;height:${sz}px;background:linear-gradient(135deg,hsl(${hue(a.l)} 70% 55%),hsl(${(hue(a.l)+40)%360} 70% 40%))">${a.l[0]}</div>`;
-const icon = (a,lab=true,sz=iconSize)=>`<div class="icon">${img(a,sz)}${lab&&labels&&showLab?`<div class="lb">${a.l}</div>`:''}</div>`;
+const icon = (a,lab=true,sz=iconSize)=>`<div class="icon"><div style="position:relative">${img(a,sz)}${bd(a)}</div>${lab&&labels&&showLab?`<div class="lb">${a.l}</div>`:''}</div>`;
 const grid = apps=>{
   const rows=[];for(let i=0;i<apps.length;i+=D.columns)rows.push(apps.slice(i,i+D.columns));
   if(fixed)while(rows.length<D.rows)rows.push([]);
@@ -98,12 +104,15 @@ const grid = apps=>{
 };
 const li = a=>`<div class="li">${img(a,44).replace('class="img"','class="img" ').replace(/width:44px;height:44px;/,'')}${a.l}</div>`.replace('<div class="li"><div class="img"','<div class="li"><div class="img"');
 const libHTML = ()=>`<div class="lib"><h2>App Library<span>Pengaturan</span></h2><div class="list">${D.all.slice(0,14).map(a=>`<div class="li"><div class="img" style="background:hsl(${hue(a.l)} 65% 48%)">${a.l[0]}</div>${a.l}</div>`).join('')}</div></div>`;
+const widgetsHTML=()=>`<div class="lib"><h2>Widget<span>Ubah</span></h2><div class="wcard" style="height:130px"><div style="font-size:13px;opacity:.7">Cuaca · Jakarta</div><div style="font-size:44px;font-weight:300">29°</div><div style="font-size:13px">Cerah berawan</div></div><div class="wcard" style="height:100px"><div style="font-size:13px;opacity:.7">Kalender</div><div style="font-size:18px;margin-top:6px">Rapat tim · 10:00</div></div><div class="done" style="margin-top:12px">+ Tambah widget</div></div>`;
 const now = '09:41';
 function build(){ let body;
 if(state==='library'){ body = libHTML(); }
+else if(state==='widgets'){ body = widgetsHTML(); }
 else { body = grid(D.pages[Math.min(page,D.pages.length-1)]); }
-const dots = Array.from({length:D.pageCount},(_,i)=>`<i class="${(state==='library'?D.pageCount-1:page)===i?'on':''}"></i>`).join('');
-const overlayOn = ['control','search','settings'].includes(state);
+const cur = state==='library'?D.pageCount-1:state==='widgets'?0:page+1;
+const dots = Array.from({length:D.pageCount},(_,i)=>`<i class="${cur===i?'on':''}"></i>`).join('');
+const overlayOn = ['control','search','settings','picker'].includes(state);
 const scr = dark ? D.fx.scrimDark : D.fx.scrimLight;
 let html = (bgMode==='wall' ? `<div style="position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,${scr}),transparent,rgba(0,0,0,${scr*1.5}))"></div>` : '') + `<div class="col" style="position:relative;${overlayOn&&canBlur?`filter:blur(${D.fx.blur}px)`:''}">
   <div class="status"><span>${now}</span><span>5G ▮▮▮ 87%</span></div>
@@ -127,10 +136,16 @@ if(state==='settings'){
   html+=`<div class="scrim"><div class="card"><h3>Pengaturan Aurora</h3>
   <div class="lab">Tema</div><div class="chips"><span class="chip ${theme==='light'?'on':''}">Terang</span><span class="chip ${theme==='dark'?'on':''}">Gelap</span><span class="chip">Otomatis</span></div>
   <div class="lab">Latar</div><div class="chips"><span class="chip ${bgMode!=='wall'?'on':''}">Aurora</span><span class="chip ${bgMode==='wall'?'on':''}">Wallpaper sistem</span></div>
+  <div class="lab">Ukuran grid</div><div class="chips">${['4x5','4x6','5x6'].map(g=>`<span class="chip ${g===gq.join('x')?'on':''}">${g}</span>`).join('')}</div>
   <div class="lab">Warna aksen</div><div class="sw">${D.accents.map((c,i)=>`<i class="${i===accIdx?'on':''}" style="background:${c}"></i>`).join('')}</div>
   <div class="lab">Intensitas kaca: ${blur}%</div><div class="slider"><i style="width:${blur}%"></i><u style="left:${blur}%"></u></div>
   <div class="lab" style="display:flex;justify-content:space-between;color:var(--text);font-size:16px">Tampilkan nama ikon<span>${labels?'ON':'OFF'}</span></div>
+  <div class="lab" style="display:flex;justify-content:space-between;color:var(--text);font-size:16px">Badge notifikasi<span style="color:var(--acc);font-size:14px">Izinkan</span></div>
   <div class="done">Selesai</div></div></div>`;
+}
+if(state==='picker'){
+  const it=[['Jam analog','Jam'],['Cuaca 4x2','Cuaca'],['Kalender bulanan','Kalender'],['Pemutar musik','Musik'],['Catatan cepat','Catatan']];
+  html+=`<div class="scrim"><div class="card"><h3>Pilih widget</h3>${it.map(x=>`<div class="li" style="display:block;padding:10px 4px"><div style="font-size:16px">${x[0]}</div><div style="font-size:12px;opacity:.7">${x[1]}</div></div>`).join('')}</div></div>`;
 }
 if(state==='menu'){
   html+=`<div class="menu" style="left:${W/2-20}px;top:${H*0.42}px"><div>Info aplikasi</div><div>Copot pemasangan</div></div>`;
@@ -140,7 +155,7 @@ if(bgMode==='wall'){ph.style.background="radial-gradient(circle at 70% 18%,#ffd2
 ph.innerHTML = build();
 // pass ke-2: ukur tinggi pager (sama seperti BoxWithConstraints.maxHeight), pakai angka dari Kotlin
 const slot = Math.floor(ph.querySelector('.pager').getBoundingClientRect().height/D.rows);
-if(fixed){ iconSize = D.metrics.icon[Math.max(30,Math.min(160,slot))]; showLab = D.metrics.fit[Math.max(30,Math.min(160,slot))]; ph.innerHTML = build(); }
+if(fixed){ iconSize = Math.min(D.metrics.icon[Math.max(30,Math.min(160,slot))], Math.max(40,(W-24)/D.columns-12)); showLab = D.metrics.fit[Math.max(30,Math.min(160,slot))]; ph.innerHTML = build(); }
 document.title = 'slot='+slot+' icon='+iconSize+' labels='+showLab;
 </script>
 </body>
