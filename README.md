@@ -1,0 +1,55 @@
+# Aurora Launcher
+
+Launcher Android bergaya iOS (desain orisinal, bukan aset Apple) untuk Infinix GT 30 Pro dan Android 10+.
+
+## Fitur versi 0.2
+
+- Jam besar, halaman ikon 4x6 yang adaptif (ukuran ikon menyesuaikan tinggi layar), dock kaca, App Library
+- Pusat Kontrol: ketuk atau geser turun dari pojok kanan atas. Wi-Fi, Bluetooth, senter, mode pesawat, kamera, slider volume
+- Pencarian aplikasi (urutan: nama sama, awalan, awalan kata, mengandung)
+- Pengaturan: tema terang/gelap/otomatis, 6 warna aksen, intensitas kaca, nama ikon. Buka dengan tekan lama pada jam
+- Tekan lama ikon: Info aplikasi, Copot pemasangan
+
+## Struktur
+
+| Lokasi | Isi |
+| --- | --- |
+| `app/src/main/java/id/aurora/launcher/logic/Logic.kt` | Logika murni Kotlin (paging, pencarian, dock, pengaturan, metrik grid), tanpa Android |
+| `app/src/main/java/id/aurora/launcher/AuroraHome.kt`, `Overlays.kt` | UI Jetpack Compose |
+| `app/src/test/.../LogicTest.kt` | 27 unit test untuk logika |
+| `preview/index.html` | Pratinjau layout di browser (lihat di bawah) |
+| `.github/workflows/build.yml` | CI: unit test, lalu build APK |
+
+## Tes
+
+Lokal (VS Code, butuh JDK 17 dan Android SDK): `./gradlew :app:testDebugUnitTest`
+
+Di GitHub: setiap push menjalankan tes. Ringkasannya muncul di halaman run (tab Actions), dan laporan lengkap ada di artifact `test-report`.
+
+Pratinjau visual: buka `preview/index.html` di browser. Parameter contoh:
+`index.html?state=control&w=412&h=915&theme=light` (state: home, library, control, search, settings, menu).
+Ini mock-up layout, bukan aplikasi Android sungguhan. Data halaman, dock, pencarian, dan ukuran ikon dihasilkan oleh `Logic.kt`.
+
+## Push ke GitHub dan unduh APK
+
+```bash
+git add .
+git commit -m "Aurora Launcher 0.2"
+git push
+```
+
+Tab **Actions** > pilih run terbaru > bagian *Artifacts* > `AuroraLauncher-apk`.
+Link rilis permanen: `git tag v0.2.0 && git push origin v0.2.0`, lalu APK ada di tab **Releases**.
+
+## Memasang di GT 30 Pro
+
+1. Unduh APK, izinkan "Pasang dari sumber tidak dikenal", lalu pasang.
+2. Tekan Home dan pilih **Aurora Launcher** > *Selalu*.
+
+## Batasan yang diketahui
+
+- "Kaca" berupa panel semi-transparan, belum blur sungguhan di belakang konten.
+- Ikon tombol Pusat Kontrol masih teks, belum ikon vektor.
+- Slider kecerahan belum ada. Kecerahan sistem butuh izin khusus.
+- Belum ada widget, folder, mode edit/pindah ikon, dan banner gaya Island.
+- APK rilis ditandatangani kunci debug. Untuk Play Store buat keystore sendiri.
