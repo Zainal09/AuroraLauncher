@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // Naik otomatis di CI (-PbuildNumber=...) supaya APK baru selalu dianggap pembaruan.
         versionCode = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 3
-        versionName = "0.4.1"
+        versionName = "0.5.1"
     }
 
     // Kunci tetap dari GitHub Secrets (lihat README). Tanpa kunci itu, jatuh ke kunci debug.

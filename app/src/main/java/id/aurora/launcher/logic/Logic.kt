@@ -220,3 +220,17 @@ object Badges {
         else -> n.toString()
     }
 }
+
+/** Pemeriksa pembaruan: tag rilis otomatis berbentuk "build-N"; N = versionCode APK. */
+object Updates {
+    fun buildOf(tag: String?): Int? =
+        tag?.trim()?.removePrefix("build-")?.takeIf { tag.trim().startsWith("build-") }?.toIntOrNull()
+
+    /** True bila rilis [tag] lebih baru dari versionCode terpasang. Tag di luar pola dianggap bukan pembaruan. */
+    fun isNewer(tag: String?, currentCode: Int): Boolean = (buildOf(tag) ?: 0) > currentCode
+}
+
+/** Status tombol Pusat Kontrol. Nilai Settings.Global.getInt: 1 = hidup. */
+object ToggleState {
+    fun isOn(globalValue: Int): Boolean = globalValue == 1
+}

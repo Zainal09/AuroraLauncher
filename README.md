@@ -2,14 +2,15 @@
 
 Launcher Android bergaya iOS (desain orisinal, bukan aset Apple) untuk Infinix GT 30 Pro dan Android 10+.
 
-## Fitur versi 0.4
+## Fitur versi 0.5
 
 - Jam besar, halaman ikon 4x6 yang adaptif (ukuran ikon menyesuaikan tinggi layar), dock kaca, App Library
 - Pusat Kontrol: ketuk atau geser turun dari pojok kanan atas. Wi-Fi, Bluetooth, senter, mode pesawat, kamera, slider volume
 - Pencarian aplikasi (urutan: nama sama, awalan, awalan kata, mengandung)
 - Pengaturan: tema terang/gelap/otomatis, 6 warna aksen, intensitas kaca, nama ikon. Buka dengan tekan lama pada jam
 - Tekan lama ikon: Info aplikasi, Copot pemasangan
-- Baru di 0.4: halaman Widget di paling kiri (widget Android apa pun, tombol Ubah untuk menghapus), badge jumlah notifikasi di ikon (perlu izin Akses notifikasi sekali, lewat Pengaturan > Badge notifikasi > Izinkan), dan ukuran grid 4x5 / 4x6 / 5x6.
+- Baru di 0.5: tombol Wi-Fi, Bluetooth, mode pesawat, dan senter di Pusat Kontrol menunjukkan status asli (menyala bila aktif). Pengaturan punya baris Pembaruan: tombol Cek membaca rilis terbaru di GitHub dan tombol Unduh membuka APK-nya.
+- Di 0.4: halaman Widget di paling kiri (widget Android apa pun, tombol Ubah untuk menghapus), badge jumlah notifikasi di ikon (perlu izin Akses notifikasi sekali, lewat Pengaturan > Badge notifikasi > Izinkan), dan ukuran grid 4x5 / 4x6 / 5x6.
 - Di 0.3: latar ikut buram saat panel terbuka (Android 12+), ikon vektor di Pusat Kontrol, animasi zoom saat membuka aplikasi, transisi antarhalaman, opsi latar "Wallpaper sistem" (Pengaturan > Latar)
 
 ## Struktur
@@ -18,7 +19,7 @@ Launcher Android bergaya iOS (desain orisinal, bukan aset Apple) untuk Infinix G
 | --- | --- |
 | `app/src/main/java/id/aurora/launcher/logic/Logic.kt` | Logika murni Kotlin (paging, pencarian, dock, pengaturan, metrik grid), tanpa Android |
 | `app/src/main/java/id/aurora/launcher/AuroraHome.kt`, `Overlays.kt` | UI Jetpack Compose |
-| `app/src/test/.../LogicTest.kt` | 48 unit test untuk logika |
+| `app/src/test/.../LogicTest.kt` | 51 unit test untuk logika |
 | `preview/index.html` | Pratinjau layout di browser (lihat di bawah) |
 | `.github/workflows/build.yml` | CI: unit test, lalu build APK |
 

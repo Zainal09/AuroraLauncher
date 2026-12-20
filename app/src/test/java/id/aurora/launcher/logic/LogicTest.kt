@@ -1,6 +1,7 @@
 package id.aurora.launcher.logic
 
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.Test
 
@@ -288,4 +289,26 @@ class LogicTest {
     }
 
     @Test fun settings_defaultGridIs4x6() = assertEquals(GridSize.G4X6, AuroraSettings().grid)
+
+    @Test fun updates_buildOf() {
+        assertEquals(12, Updates.buildOf("build-12"))
+        assertEquals(12, Updates.buildOf(" build-12 "))
+        assertEquals(null, Updates.buildOf("v0.3.0"))
+        assertEquals(null, Updates.buildOf("build-x"))
+        assertEquals(null, Updates.buildOf(null))
+    }
+
+    @Test fun updates_isNewer() {
+        assertTrue(Updates.isNewer("build-9", 8))
+        assertFalse(Updates.isNewer("build-8", 8))
+        assertFalse(Updates.isNewer("build-7", 8))
+        assertFalse(Updates.isNewer("v1.0.0", 8))
+        assertFalse(Updates.isNewer(null, 8))
+    }
+
+    @Test fun toggle_isOn() {
+        assertTrue(ToggleState.isOn(1))
+        assertFalse(ToggleState.isOn(0))
+        assertFalse(ToggleState.isOn(2))
+    }
 }

@@ -366,6 +366,7 @@ fun AppIcon(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp).width(labelWidth),
+                    textAlign = TextAlign.Center,
                 )
             }
         }

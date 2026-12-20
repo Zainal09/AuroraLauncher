@@ -33,7 +33,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +90,18 @@ fun ControlCenter(p: Palette, onClose: () -> Unit, onAuroraSettings: () -> Unit)
     val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
     var torchOn by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf(readControlStatus(ctx)) }
+    DisposableEffect(Unit) {
+        val stop = listenTorch(ctx) { torchOn = it }
+        onDispose(stop)
+    }
+    // Status Wi-Fi/Bluetooth/pesawat dibaca ulang tiap detik selama panel terbuka.
+    LaunchedEffect(Unit) {
+        while (true) {
+            status = readControlStatus(ctx)
+            delay(1000)
+        }
+    }
 
     fun start(intent: Intent) {
         try {
@@ -96,10 +112,10 @@ fun ControlCenter(p: Palette, onClose: () -> Unit, onAuroraSettings: () -> Unit)
     }
 
     val tiles = listOf(
-        Tile(IconPaths.WIFI, "Wi-Fi") { start(Intent(Settings.Panel.ACTION_WIFI)) },
-        Tile(IconPaths.BLUETOOTH, "Bluetooth") { start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
-        Tile(IconPaths.FLASH, "Senter", torchOn) { if (Torch.set(ctx, !torchOn)) torchOn = !torchOn },
-        Tile(IconPaths.AIRPLANE, "Mode pesawat") { start(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) },
+        Tile(IconPaths.WIFI, "Wi-Fi", status.wifi) { start(Intent(Settings.Panel.ACTION_WIFI)) },
+        Tile(IconPaths.BLUETOOTH, "Bluetooth", status.bluetooth) { start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+        Tile(IconPaths.FLASH, "Senter", torchOn) { Torch.set(ctx, !torchOn) },
+        Tile(IconPaths.AIRPLANE, "Mode pesawat", status.airplane) { start(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) },
         Tile(IconPaths.CAMERA, "Kamera") { start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
         Tile(IconPaths.TUNE, "Aurora") { onAuroraSettings() },
     )
@@ -346,6 +362,8 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                 }
             }
 
+            UpdateRow(p)
+
             Text(
                 "Selesai",
                 color = Color.White,
@@ -360,5 +378,55 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+@Composable
+private fun UpdateRow(p: Palette) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val v = remember { installedVersion(ctx) }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<UpdateResult?>(null) }
+    val info = when (val r = result) {
+        null -> "Versi ${v.name} (build ${v.code})"
+        UpdateResult.UpToDate -> "Sudah versi terbaru (build ${v.code})"
+        is UpdateResult.Available -> "Tersedia: ${r.tag}"
+        is UpdateResult.Failed -> r.reason
+    }
+    val avail = result as? UpdateResult.Available
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Pembaruan", color = p.text, fontSize = 16.sp)
+            Text(info, color = p.subtext, fontSize = 12.sp)
+        }
+        Text(
+            when {
+                busy -> "Memeriksa..."
+                avail != null -> "Unduh"
+                else -> "Cek"
+            },
+            color = p.accent,
+            fontSize = 14.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = !busy) {
+                    if (avail != null) {
+                        try {
+                            ctx.startActivity(
+                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(avail.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } catch (_: ActivityNotFoundException) {
+                        }
+                    } else {
+                        busy = true
+                        scope.launch {
+                            result = checkForUpdate(ctx)
+                            busy = false
+                        }
+                    }
+                }
+                .padding(8.dp),
+        )
     }
 }
