@@ -81,6 +81,14 @@ enum class ThemeMode {
     }
 }
 
+enum class BackgroundMode {
+    AURORA, WALLPAPER;
+
+    companion object {
+        fun fromName(name: String?): BackgroundMode = entries.firstOrNull { it.name == name } ?: AURORA
+    }
+}
+
 object Accents {
     /** Enam warna aksen (ARGB). */
     val COLORS: List<Long> = listOf(
@@ -100,6 +108,7 @@ data class AuroraSettings(
     val blur: Int = 60,
     val theme: ThemeMode = ThemeMode.AUTO,
     val showLabels: Boolean = true,
+    val background: BackgroundMode = BackgroundMode.AURORA,
 ) {
     fun sanitized(): AuroraSettings = copy(
         accentIndex = accentIndex.coerceIn(0, Accents.COLORS.lastIndex),
@@ -128,4 +137,26 @@ object GridMetrics {
 
     /** Jam dikecilkan di layar pendek supaya grid tidak terpotong (sp). */
     fun clockSize(screenHeightDp: Float): Float = if (screenHeightDp < 800f) 56f else 72f
+}
+
+/** Efek visual ala iOS. Murni angka supaya mudah diuji. */
+object Effects {
+    const val BLUR_MIN_SDK = 31 // Modifier.blur hanya bekerja di Android 12+
+
+    fun blurSupported(sdk: Int): Boolean = sdk >= BLUR_MIN_SDK
+
+    /** Radius blur (dp) pada konten home saat panel terbuka. */
+    fun overlayBlurRadius(overlayOpen: Boolean, sdk: Int): Float =
+        if (overlayOpen && blurSupported(sdk)) 24f else 0f
+
+    /** Panel boleh lebih bening bila latarnya sungguh buram. */
+    fun panelAlpha(sdk: Int): Float = if (blurSupported(sdk)) 0.80f else 0.95f
+
+    /** [offset] = jarak halaman dari tengah dalam satuan halaman (0 = aktif, 1 = tetangga). */
+    fun pageAlpha(offset: Float): Float = 1f - 0.6f * kotlin.math.abs(offset).coerceIn(0f, 1f)
+
+    fun pageScale(offset: Float): Float = 1f - 0.1f * kotlin.math.abs(offset).coerceIn(0f, 1f)
+
+    /** Gelapkan wallpaper sistem sedikit supaya teks putih tetap terbaca. */
+    fun wallpaperScrim(dark: Boolean): Float = if (dark) 0.28f else 0.12f
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import id.aurora.launcher.logic.AppRef
 import id.aurora.launcher.logic.AuroraSettings
+import id.aurora.launcher.logic.BackgroundMode
 import id.aurora.launcher.logic.ThemeMode
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ class SettingsStore(ctx: Context) {
         blur = sp.getInt("blur", 60),
         theme = ThemeMode.fromName(sp.getString("theme", null)),
         showLabels = sp.getBoolean("labels", true),
+        background = BackgroundMode.fromName(sp.getString("bg", null)),
     ).sanitized()
 
     fun save(s: AuroraSettings) {
@@ -52,6 +54,7 @@ class SettingsStore(ctx: Context) {
             .putInt("blur", s.blur)
             .putString("theme", s.theme.name)
             .putBoolean("labels", s.showLabels)
+            .putString("bg", s.background.name)
             .apply()
     }
 }

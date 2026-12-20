@@ -2,13 +2,14 @@
 
 Launcher Android bergaya iOS (desain orisinal, bukan aset Apple) untuk Infinix GT 30 Pro dan Android 10+.
 
-## Fitur versi 0.2
+## Fitur versi 0.3
 
 - Jam besar, halaman ikon 4x6 yang adaptif (ukuran ikon menyesuaikan tinggi layar), dock kaca, App Library
 - Pusat Kontrol: ketuk atau geser turun dari pojok kanan atas. Wi-Fi, Bluetooth, senter, mode pesawat, kamera, slider volume
 - Pencarian aplikasi (urutan: nama sama, awalan, awalan kata, mengandung)
 - Pengaturan: tema terang/gelap/otomatis, 6 warna aksen, intensitas kaca, nama ikon. Buka dengan tekan lama pada jam
 - Tekan lama ikon: Info aplikasi, Copot pemasangan
+- Baru di 0.3: latar ikut buram saat panel terbuka (Android 12+), ikon vektor di Pusat Kontrol, animasi zoom saat membuka aplikasi, transisi antarhalaman, opsi latar "Wallpaper sistem" (Pengaturan > Latar)
 
 ## Struktur
 
@@ -16,7 +17,7 @@ Launcher Android bergaya iOS (desain orisinal, bukan aset Apple) untuk Infinix G
 | --- | --- |
 | `app/src/main/java/id/aurora/launcher/logic/Logic.kt` | Logika murni Kotlin (paging, pencarian, dock, pengaturan, metrik grid), tanpa Android |
 | `app/src/main/java/id/aurora/launcher/AuroraHome.kt`, `Overlays.kt` | UI Jetpack Compose |
-| `app/src/test/.../LogicTest.kt` | 27 unit test untuk logika |
+| `app/src/test/.../LogicTest.kt` | 34 unit test untuk logika |
 | `preview/index.html` | Pratinjau layout di browser (lihat di bawah) |
 | `.github/workflows/build.yml` | CI: unit test, lalu build APK |
 
@@ -48,8 +49,8 @@ Link rilis permanen: `git tag v0.2.0 && git push origin v0.2.0`, lalu APK ada di
 
 ## Batasan yang diketahui
 
-- "Kaca" berupa panel semi-transparan, belum blur sungguhan di belakang konten.
-- Ikon tombol Pusat Kontrol masih teks, belum ikon vektor.
+- Blur latar hanya di Android 12 ke atas. Di bawah itu panel dibuat lebih pekat. Dock dan search pill masih semi-transparan, belum blur.
+- Mode Wallpaper sistem: keterbacaan teks bergantung wallpaper (ada lapisan gelap tipis).
 - Slider kecerahan belum ada. Kecerahan sistem butuh izin khusus.
 - Belum ada widget, folder, mode edit/pindah ikon, dan banner gaya Island.
 - APK rilis ditandatangani kunci debug. Untuk Play Store buat keystore sendiri.

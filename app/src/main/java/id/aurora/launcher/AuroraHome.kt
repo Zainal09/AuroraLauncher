@@ -1,13 +1,16 @@
 package id.aurora.launcher
 
+import android.app.ActivityOptions
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -50,7 +53,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -61,8 +68,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.aurora.launcher.logic.Accents
 import id.aurora.launcher.logic.AuroraSettings
+import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.Effects
 import id.aurora.launcher.logic.Dock
 import id.aurora.launcher.logic.GridMetrics
+import id.aurora.launcher.logic.IconPaths
 import id.aurora.launcher.logic.Layout
 import id.aurora.launcher.logic.Paging
 import id.aurora.launcher.logic.glassAlpha
@@ -94,7 +104,7 @@ fun AuroraHome(refreshKey: Int) {
 
     val dark = settings.theme.isDark(isSystemInDarkTheme())
     val palette = remember(settings, dark) {
-        Palette(dark, Accents.color(settings.accentIndex), glassAlpha(settings.blur, dark))
+        Palette(dark, Accents.color(settings.accentIndex), glassAlpha(settings.blur, dark), Effects.panelAlpha(Build.VERSION.SDK_INT))
     }
 
     // Ikon status bar mengikuti tema pilihan (bukan hanya tema sistem).
@@ -115,7 +125,14 @@ fun AuroraHome(refreshKey: Int) {
     var overlay by remember { mutableStateOf(Overlay.NONE) }
 
     fun open(app: AppItem) {
-        ctx.packageManager.getLaunchIntentForPackage(app.pkg)?.let { ctx.startActivity(it) }
+        ctx.packageManager.getLaunchIntentForPackage(app.pkg)?.let { intent ->
+            // Animasi zoom ala iOS saat aplikasi terbuka.
+            val opts = ActivityOptions.makeCustomAnimation(ctx, R.anim.app_open_enter, R.anim.app_open_exit)
+            try {
+                ctx.startActivity(intent, opts.toBundle())
+            } catch (_: Exception) {
+            }
+        }
         overlay = Overlay.NONE
     }
 
@@ -126,8 +143,28 @@ fun AuroraHome(refreshKey: Int) {
 
     val dock = remember(apps) { Dock.pick(apps, DOCK_PREFERRED, Layout.DOCK_SIZE) }
 
-    Box(Modifier.fillMaxSize().background(palette.background)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    // Konten home ikut buram saat panel terbuka (Android 12+). Di bawahnya tetap scrim biasa.
+    val blurRadius by animateDpAsState(
+        Effects.overlayBlurRadius(overlay != Overlay.NONE, Build.VERSION.SDK_INT).dp,
+        label = "blur",
+    )
+    val backdrop = if (settings.background == BackgroundMode.WALLPAPER) {
+        val a = Effects.wallpaperScrim(dark)
+        Modifier.background(
+            Brush.verticalGradient(listOf(Color.Black.copy(alpha = a), Color.Transparent, Color.Black.copy(alpha = a * 1.5f))),
+        )
+    } else {
+        Modifier.background(palette.background)
+    }
+
+    Box(Modifier.fillMaxSize().then(backdrop)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
+        ) {
             // Area kanan-atas: ketuk atau geser turun = Pusat Kontrol.
             Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.CenterEnd) {
                 ControlHandle(palette) { overlay = Overlay.CONTROL }
@@ -136,10 +173,20 @@ fun AuroraHome(refreshKey: Int) {
             Clock(palette, GridMetrics.clockSize(LocalConfiguration.current.screenHeightDp.toFloat()), onLongPress = { overlay = Overlay.SETTINGS })
 
             HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
-                if (page < pages.size) {
-                    AppGrid(pages[page], palette, settings.showLabels, ::open)
-                } else {
-                    AppLibrary(apps, palette, ::open) { overlay = Overlay.SETTINGS }
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        // Halaman memudar dan mengecil sedikit saat digeser.
+                        val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+                        alpha = Effects.pageAlpha(offset)
+                        scaleX = Effects.pageScale(offset)
+                        scaleY = scaleX
+                    },
+                ) {
+                    if (page < pages.size) {
+                        AppGrid(pages[page], palette, settings.showLabels, ::open)
+                    } else {
+                        AppLibrary(apps, palette, ::open) { overlay = Overlay.SETTINGS }
+                    }
                 }
             }
 
@@ -349,7 +396,10 @@ private fun SearchPill(p: Palette, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        IconGlyph(IconPaths.SEARCH, p.subtext, 16.dp)
+        Spacer(Modifier.width(6.dp))
         Text("Cari", color = p.subtext, fontSize = 14.sp)
     }
 }

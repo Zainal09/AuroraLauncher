@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.aurora.launcher.logic.Accents
 import id.aurora.launcher.logic.AuroraSettings
+import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.IconPaths
 import id.aurora.launcher.logic.Search
 import id.aurora.launcher.logic.ThemeMode
 
@@ -72,7 +74,7 @@ private fun Modifier.consumeTaps() =
 
 // ---------------------------------------------------------------- Pusat Kontrol
 
-private data class Tile(val icon: String, val label: String, val active: Boolean = false, val onClick: () -> Unit)
+private data class Tile(val iconPath: String, val label: String, val active: Boolean = false, val onClick: () -> Unit)
 
 @Composable
 fun ControlCenter(p: Palette, onClose: () -> Unit, onAuroraSettings: () -> Unit) {
@@ -91,12 +93,12 @@ fun ControlCenter(p: Palette, onClose: () -> Unit, onAuroraSettings: () -> Unit)
     }
 
     val tiles = listOf(
-        Tile("Wi-Fi", "Wi-Fi") { start(Intent(Settings.Panel.ACTION_WIFI)) },
-        Tile("BT", "Bluetooth") { start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
-        Tile("Lampu", "Senter", torchOn) { if (Torch.set(ctx, !torchOn)) torchOn = !torchOn },
-        Tile("Pesawat", "Mode pesawat") { start(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) },
-        Tile("Kamera", "Kamera") { start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
-        Tile("Aurora", "Aurora") { onAuroraSettings() },
+        Tile(IconPaths.WIFI, "Wi-Fi") { start(Intent(Settings.Panel.ACTION_WIFI)) },
+        Tile(IconPaths.BLUETOOTH, "Bluetooth") { start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+        Tile(IconPaths.FLASH, "Senter", torchOn) { if (Torch.set(ctx, !torchOn)) torchOn = !torchOn },
+        Tile(IconPaths.AIRPLANE, "Mode pesawat") { start(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) },
+        Tile(IconPaths.CAMERA, "Kamera") { start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) },
+        Tile(IconPaths.TUNE, "Aurora") { onAuroraSettings() },
     )
 
     Scrim(p, onClose) {
@@ -119,7 +121,10 @@ fun ControlCenter(p: Palette, onClose: () -> Unit, onAuroraSettings: () -> Unit)
                     }
                 }
             }
-            Text("Volume media", color = p.subtext, fontSize = 13.sp, modifier = Modifier.padding(top = 18.dp))
+            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconGlyph(IconPaths.VOLUME, p.subtext, 16.dp)
+                Text("Volume media", color = p.subtext, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+            }
             Slider(
                 value = volume,
                 onValueChange = {
@@ -147,12 +152,7 @@ private fun TileView(t: Tile, p: Palette, modifier: Modifier) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            t.icon,
-            color = if (t.active) Color.White else p.text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        IconGlyph(t.iconPath, if (t.active) Color.White else p.text, 26.dp)
         Text(t.label, color = if (t.active) Color.White else p.subtext, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
@@ -249,6 +249,23 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                             .clip(RoundedCornerShape(50))
                             .background(if (on) p.accent else p.text.copy(alpha = 0.10f))
                             .clickable { onChange(s.copy(theme = mode)) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            Text("Latar", color = p.subtext, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(BackgroundMode.AURORA to "Aurora", BackgroundMode.WALLPAPER to "Wallpaper sistem").forEach { (mode, name) ->
+                    val on = s.background == mode
+                    Text(
+                        name,
+                        color = if (on) Color.White else p.text,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (on) p.accent else p.text.copy(alpha = 0.10f))
+                            .clickable { onChange(s.copy(background = mode)) }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }

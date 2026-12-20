@@ -147,4 +147,51 @@ class LogicTest {
         assertEquals(56f, GridMetrics.clockSize(740f))
         assertEquals(72f, GridMetrics.clockSize(915f))
     }
+
+    // ---- Background / Effects / Ikon ----
+    @Test fun background_fromNameFallsBackToAurora() {
+        assertEquals(BackgroundMode.AURORA, BackgroundMode.fromName(null))
+        assertEquals(BackgroundMode.AURORA, BackgroundMode.fromName("??"))
+        assertEquals(BackgroundMode.WALLPAPER, BackgroundMode.fromName("WALLPAPER"))
+    }
+
+    @Test fun settings_defaultBackgroundIsAurora() = assertEquals(BackgroundMode.AURORA, AuroraSettings().background)
+
+    @Test fun effects_blurOnlyOnAndroid12Plus() {
+        assertEquals(24f, Effects.overlayBlurRadius(true, 31))
+        assertEquals(24f, Effects.overlayBlurRadius(true, 35))
+        assertEquals(0f, Effects.overlayBlurRadius(true, 30))
+        assertEquals(0f, Effects.overlayBlurRadius(false, 35))
+    }
+
+    @Test fun effects_panelMoreOpaqueWithoutBlur() {
+        assertTrue(Effects.panelAlpha(30) > Effects.panelAlpha(31))
+        assertTrue(Effects.panelAlpha(29) <= 1f)
+    }
+
+    @Test fun effects_pageTransformBounds() {
+        assertEquals(1f, Effects.pageAlpha(0f))
+        assertEquals(1f, Effects.pageScale(0f))
+        assertEquals(0.4f, Effects.pageAlpha(1f), 0.0001f)
+        assertEquals(0.4f, Effects.pageAlpha(-1f), 0.0001f)
+        assertEquals(0.4f, Effects.pageAlpha(5f), 0.0001f)
+        assertEquals(0.9f, Effects.pageScale(-1f), 0.0001f)
+        // simetris & menurun saat menjauh
+        assertTrue(Effects.pageAlpha(0.3f) > Effects.pageAlpha(0.6f))
+        assertEquals(Effects.pageAlpha(0.4f), Effects.pageAlpha(-0.4f))
+    }
+
+    @Test fun effects_wallpaperScrimSane() {
+        assertTrue(Effects.wallpaperScrim(true) in 0f..0.5f)
+        assertTrue(Effects.wallpaperScrim(true) > Effects.wallpaperScrim(false))
+    }
+
+    @Test fun icons_allPathsLookValid() {
+        assertEquals(8, IconPaths.ALL.size)
+        for ((name, d) in IconPaths.ALL) {
+            assertTrue(d.startsWith("M"), "$name harus diawali M")
+            assertTrue(d.trimEnd().endsWith("z") || d.trimEnd().endsWith("Z"), "$name harus ditutup")
+            assertTrue(d.all { it.isDigit() || it in "MmLlHhVvCcSsQqTtAaZz .,-" }, "$name berisi karakter aneh")
+        }
+    }
 }

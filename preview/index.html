@@ -30,7 +30,7 @@ body{background:#000;font-family:Roboto,"Noto Sans",system-ui,sans-serif}
 .icon{display:flex;flex-direction:column;align-items:center;padding:4px;border-radius:16px}
 .icon .img{border-radius:14px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:22px;text-shadow:0 1px 2px rgba(0,0,0,.3)}
 .icon .lb{font-size:11px;width:68px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
-.pill{flex:none;margin:6px 56px;border-radius:50px;padding:8px;text-align:center;font-size:14px;color:var(--sub);background:var(--glass)}
+.pill{flex:none;margin:6px 56px;border-radius:50px;padding:8px;font-size:14px;color:var(--sub);background:var(--glass);display:flex;justify-content:center;align-items:center;gap:6px}
 .dots{flex:none;display:flex;justify-content:center;padding:6px 0}
 .dots i{width:7px;height:7px;border-radius:50%;margin:0 4px;background:var(--text);opacity:.35}
 .dots i.on{opacity:.95}
@@ -47,7 +47,7 @@ body{background:#000;font-family:Roboto,"Noto Sans",system-ui,sans-serif}
 .card h3{font-size:20px;font-weight:600}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
 .tile{height:76px;border-radius:20px;background:color-mix(in srgb,var(--text) 10%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--sub)}
-.tile b{font-size:15px;color:var(--text);margin-bottom:4px}
+.tile svg{margin-bottom:4px}
 .tile.on{background:var(--acc)}.tile.on *{color:#fff}
 .lab{font-size:13px;color:var(--sub);margin-top:18px}
 .slider{height:4px;border-radius:4px;background:color-mix(in srgb,var(--text) 20%,transparent);margin:14px 0;position:relative}
@@ -76,11 +76,16 @@ const accIdx = +(P.get('acc')||0), blur = +(P.get('blur')||60);
 const labels = P.get('labels')!=='0';
 let iconSize = 60, showLab = true;
 const D = window.DATA, dark = theme==='dark';
+const sdk = +(P.get('sdk')||35), bgMode = P.get('bg')||'aurora';
+const canBlur = sdk >= D.fx.blurMinSdk;
+const svg=(k,c,s)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" style="flex:none"><path d="${D.icons[k]}" fill="${c}"/></svg>`;
 const acc = D.accents[accIdx];
 // rumus sama dengan glassAlpha() di Logic.kt
 const glass = (()=>{const t=blur/100;const b=.08+.22*t;return dark?b:b+.35})();
 const ph = document.getElementById('phone');
-ph.className = theme; ph.style.width=W+'px'; ph.style.height=H+'px';
+ph.className = theme;
+const pa = canBlur ? D.fx.panelBlur : D.fx.panelNoBlur;
+ph.style.setProperty('--panel', dark ? `rgba(28,28,46,${pa})` : `rgba(255,255,255,${pa})`); ph.style.width=W+'px'; ph.style.height=H+'px';
 ph.style.setProperty('--acc',acc); ph.style.setProperty('--glass',`rgba(255,255,255,${glass})`);
 const hue = s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h};
 const img = (a,sz)=>`<div class="img" style="width:${sz}px;height:${sz}px;background:linear-gradient(135deg,hsl(${hue(a.l)} 70% 55%),hsl(${(hue(a.l)+40)%360} 70% 40%))">${a.l[0]}</div>`;
@@ -98,19 +103,21 @@ function build(){ let body;
 if(state==='library'){ body = libHTML(); }
 else { body = grid(D.pages[Math.min(page,D.pages.length-1)]); }
 const dots = Array.from({length:D.pageCount},(_,i)=>`<i class="${(state==='library'?D.pageCount-1:page)===i?'on':''}"></i>`).join('');
-let html = `<div class="col">
+const overlayOn = ['control','search','settings'].includes(state);
+const scr = dark ? D.fx.scrimDark : D.fx.scrimLight;
+let html = (bgMode==='wall' ? `<div style="position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,${scr}),transparent,rgba(0,0,0,${scr*1.5}))"></div>` : '') + `<div class="col" style="position:relative;${overlayOn&&canBlur?`filter:blur(${D.fx.blur}px)`:''}">
   <div class="status"><span>${now}</span><span>5G ▮▮▮ 87%</span></div>
   <div class="handle"><div></div></div>
   <div class="clock"><div class="d">Minggu, 20 Desember</div><div class="t" style="font-size:${D.metrics.clock[Math.floor(H/5)*5]}px">${now}</div></div>
   <div class="pager">${body}</div>
-  <div class="pill">Cari</div>
+  <div class="pill">${svg("search","currentColor",16)}Cari</div>
   <div class="dots">${dots}</div>
   <div class="dock">${D.dock.map(a=>icon(a,false,60)).join('')}</div>
   <div class="nav"></div>
 </div>`;
 if(state==='control'){
-  const t=(i,l,on)=>`<div class="tile ${on?'on':''}"><b>${i}</b>${l}</div>`;
-  html+=`<div class="scrim"><div class="card"><h3>Pusat Kontrol</h3><div class="tiles">${t('Wi-Fi','Wi-Fi')}${t('BT','Bluetooth')}${t('Lampu','Senter',1)}${t('Pesawat','Mode pesawat')}${t('Kamera','Kamera')}${t('Aurora','Aurora')}</div><div class="lab">Volume media</div><div class="slider"><i style="width:55%"></i><u style="left:55%"></u></div></div></div>`;
+  const t=(i,l,on)=>`<div class="tile ${on?'on':''}">${svg(i,on?'#fff':'currentColor',26)}${l}</div>`;
+  html+=`<div class="scrim"><div class="card"><h3>Pusat Kontrol</h3><div class="tiles">${t('wifi','Wi-Fi')}${t('bluetooth','Bluetooth')}${t('flash','Senter',1)}${t('airplane','Mode pesawat')}${t('camera','Kamera')}${t('tune','Aurora')}</div><div class="lab" style="display:flex;align-items:center;gap:6px">${svg("volume","currentColor",16)}Volume media</div><div class="slider"><i style="width:55%"></i><u style="left:55%"></u></div></div></div>`;
 }
 if(state==='search'){
   const q=P.get('q')||'kam', res=D.search[q]||[];
@@ -119,6 +126,7 @@ if(state==='search'){
 if(state==='settings'){
   html+=`<div class="scrim"><div class="card"><h3>Pengaturan Aurora</h3>
   <div class="lab">Tema</div><div class="chips"><span class="chip ${theme==='light'?'on':''}">Terang</span><span class="chip ${theme==='dark'?'on':''}">Gelap</span><span class="chip">Otomatis</span></div>
+  <div class="lab">Latar</div><div class="chips"><span class="chip ${bgMode!=='wall'?'on':''}">Aurora</span><span class="chip ${bgMode==='wall'?'on':''}">Wallpaper sistem</span></div>
   <div class="lab">Warna aksen</div><div class="sw">${D.accents.map((c,i)=>`<i class="${i===accIdx?'on':''}" style="background:${c}"></i>`).join('')}</div>
   <div class="lab">Intensitas kaca: ${blur}%</div><div class="slider"><i style="width:${blur}%"></i><u style="left:${blur}%"></u></div>
   <div class="lab" style="display:flex;justify-content:space-between;color:var(--text);font-size:16px">Tampilkan nama ikon<span>${labels?'ON':'OFF'}</span></div>
@@ -128,6 +136,7 @@ if(state==='menu'){
   html+=`<div class="menu" style="left:${W/2-20}px;top:${H*0.42}px"><div>Info aplikasi</div><div>Copot pemasangan</div></div>`;
 }
 return html;}
+if(bgMode==='wall'){ph.style.background="radial-gradient(circle at 70% 18%,#ffd27a 0,#ff8a5c 18%,transparent 42%),linear-gradient(180deg,#2d1b4e 0%,#b5476b 45%,#f2a65a 75%,#1a2a44 100%)";}
 ph.innerHTML = build();
 // pass ke-2: ukur tinggi pager (sama seperti BoxWithConstraints.maxHeight), pakai angka dari Kotlin
 const slot = Math.floor(ph.querySelector('.pager').getBoundingClientRect().height/D.rows);
