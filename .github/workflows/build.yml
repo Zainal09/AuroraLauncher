@@ -29,7 +29,9 @@ jobs:
         run: chmod +x gradlew
 
       - name: Unit test
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon --console=plain 2>&1 | tee gradle-test.log
 
       - name: Ringkasan hasil tes
         if: always()
@@ -50,7 +52,25 @@ jobs:
           EOF
 
       - name: Build APK debug dan release
-        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --console=plain 2>&1 | tee gradle-build.log
+
+      - name: Tampilkan error Gradle sebagai anotasi
+        if: failure()
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          for name in ("gradle-test.log", "gradle-build.log"):
+              if not os.path.exists(name):
+                  continue
+              lines = open(name, errors="replace").read().splitlines()
+              key = re.compile(r"^e: |error:|FAILED|What went wrong|Could not|Caused by|license|SDK location|Unresolved|Exception", re.I)
+              hit = [l for l in lines if key.search(l)][:25]
+              body = "\n".join(hit + ["--- 25 baris terakhir ---"] + lines[-25:])
+              body = body.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print(f"::error title=Gradle ({name})::{body[:3500]}")
+          EOF
 
       - name: Rename APK
         run: |
@@ -67,8 +87,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-report
-          path: app/build/reports/tests/
+          name: gradle-log-dan-laporan-tes
+          path: |
+            gradle-test.log
+            gradle-build.log
+            app/build/reports/tests/
+          if-no-files-found: ignore
 
       - name: Publish GitHub Release (tag v*)
         if: startsWith(github.ref, 'refs/tags/v')
