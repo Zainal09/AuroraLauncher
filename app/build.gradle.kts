@@ -12,15 +12,31 @@ android {
         applicationId = "id.aurora.launcher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
+        // Naik otomatis di CI (-PbuildNumber=...) supaya APK baru selalu dianggap pembaruan.
+        versionCode = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 3
         versionName = "0.3.0"
+    }
+
+    // Kunci tetap dari GitHub Secrets (lihat README). Tanpa kunci itu, jatuh ke kunci debug.
+    val keystorePath = System.getenv("AURORA_KEYSTORE")
+    signingConfigs {
+        if (keystorePath != null && file(keystorePath).exists()) {
+            create("aurora") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("AURORA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("AURORA_KEY_ALIAS")
+                keyPassword = System.getenv("AURORA_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Debug-signed supaya APK rilis bisa langsung dipasang tanpa keystore.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("aurora") ?: signingConfigs.getByName("debug")
+        }
+        debug {
+            signingConfigs.findByName("aurora")?.let { signingConfig = it }
         }
     }
 

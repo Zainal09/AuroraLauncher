@@ -34,6 +34,25 @@ jobs:
       - name: Izinkan gradlew
         run: chmod +x gradlew
 
+      - name: Siapkan kunci tanda tangan (bila Secrets diisi)
+        env:
+          KS_B64: ${{ secrets.AURORA_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.AURORA_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.AURORA_KEY_ALIAS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/aurora.jks"
+            {
+              echo "AURORA_KEYSTORE=$RUNNER_TEMP/aurora.jks"
+              echo "AURORA_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "AURORA_KEY_ALIAS=$KS_ALIAS"
+              echo "AURORA_KEY_PASSWORD=$KS_PASS"
+            } >> "$GITHUB_ENV"
+            echo "Memakai kunci tetap."
+          else
+            echo "::warning::Secrets kunci belum diisi: APK memakai kunci debug acak, pembaruan harus uninstall dulu."
+          fi
+
       - name: Unit test
         run: |
           set -o pipefail
@@ -60,7 +79,7 @@ jobs:
       - name: Build APK debug dan release
         run: |
           set -o pipefail
-          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --console=plain 2>&1 | tee gradle-build.log
+          ./gradlew :app:assembleDebug :app:assembleRelease -PbuildNumber=${{ github.run_number }} --no-daemon --console=plain 2>&1 | tee gradle-build.log
 
       - name: Tampilkan error Gradle sebagai anotasi
         if: failure()
@@ -100,9 +119,13 @@ jobs:
             app/build/reports/tests/
           if-no-files-found: ignore
 
-      - name: Publish GitHub Release (tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release (tiap push ke main dan tag v*)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('Build {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
           files: AuroraLauncher.apk
           generate_release_notes: true
+          make_latest: true

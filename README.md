@@ -42,6 +42,16 @@ git push
 Tab **Actions** > pilih run terbaru > bagian *Artifacts* > `AuroraLauncher-apk`.
 Link rilis permanen: `git tag v0.2.0 && git push origin v0.2.0`, lalu APK ada di tab **Releases**.
 
+## Update tanpa uninstall
+
+Setiap build harus memakai kunci tanda tangan yang sama, kalau tidak Android menolak menimpa versi lama.
+
+1. Isi 3 GitHub Secrets sekali saja: `AURORA_KEYSTORE_B64`, `AURORA_KEYSTORE_PASSWORD`, `AURORA_KEY_ALIAS` (repo > Settings > Secrets and variables > Actions). Jangan commit file keystore.
+2. Setiap `git push` ke `main` otomatis membuat Release baru (`build-N`) berisi `AuroraLauncher.apk`, dengan versionCode yang naik.
+3. Di HP, pasang [Obtainium](https://github.com/ImranR98/Obtainium), tambahkan `https://github.com/Zainal09/AuroraLauncher`, lalu pembaruan terdeteksi dan dipasang tanpa unduh manual.
+
+Cepat saat mengembangkan (PC dengan Android SDK): aktifkan *Wireless debugging* di HP, `adb pair` lalu `adb connect`, kemudian `./gradlew installDebug`.
+
 ## Memasang di GT 30 Pro
 
 1. Unduh APK, izinkan "Pasang dari sumber tidak dikenal", lalu pasang.
