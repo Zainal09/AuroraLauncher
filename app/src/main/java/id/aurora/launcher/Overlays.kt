@@ -390,6 +390,8 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                 }
             }
 
+            LiveWallpaperRow(p)
+
             UpdateRow(p)
 
             Text(
@@ -504,4 +506,35 @@ private fun BrightnessRow(p: Palette) {
         },
         valueRange = 0f..1f,
     )
+}
+
+@Composable
+private fun LiveWallpaperRow(p: Palette) {
+    val ctx = LocalContext.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Wallpaper Bumi dan Matahari", color = p.text, fontSize = 16.sp)
+            Text("Bumi berputar mengikuti jam asli, siang dan malam", color = p.subtext, fontSize = 12.sp)
+        }
+        Text(
+            "Pasang",
+            color = p.accent,
+            fontSize = 14.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable {
+                    val intent = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                        .putExtra(
+                            android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                            android.content.ComponentName(ctx, AuroraLiveWallpaper::class.java),
+                        )
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        ctx.startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                    }
+                }
+                .padding(8.dp),
+        )
+    }
 }
