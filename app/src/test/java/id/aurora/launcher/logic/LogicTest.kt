@@ -330,4 +330,102 @@ class LogicTest {
     }
 
     @Test fun settings_gesturesOnByDefault() = assertTrue(AuroraSettings().gestures)
+
+    private val inst = listOf("a", "b", "c", "d")
+
+    @Test fun home_defaultIsInstalledOrder() = assertEquals(inst, HomeLayout.tokens(inst, HomeState()))
+
+    @Test fun home_moveBy() {
+        val s = HomeLayout.move(inst, HomeState(), "c", -1)
+        assertEquals(listOf("a", "c", "b", "d"), HomeLayout.tokens(inst, s))
+        val s2 = HomeLayout.move(inst, s, "a", -5)
+        assertEquals(listOf("a", "c", "b", "d"), HomeLayout.tokens(inst, s2))
+        val s3 = HomeLayout.move(inst, s, "a", 9)
+        assertEquals(listOf("c", "b", "d", "a"), HomeLayout.tokens(inst, s3))
+    }
+
+    @Test fun home_newAppsAppendAtEnd() {
+        val s = HomeLayout.move(inst, HomeState(), "d", -3)
+        assertEquals(listOf("d", "a", "b", "c", "e"), HomeLayout.tokens(inst + "e", s))
+    }
+
+    @Test fun home_uninstalledAppsDropOut() {
+        val s = HomeLayout.move(inst, HomeState(), "d", -3)
+        assertEquals(listOf("d", "a", "c"), HomeLayout.tokens(listOf("a", "c", "d"), s))
+    }
+
+    @Test fun home_createFolderTakesAppPosition() {
+        val s = HomeLayout.createFolder(inst, HomeState(), "b")
+        assertEquals(listOf("a", "@f1", "c", "d"), HomeLayout.tokens(inst, s))
+        assertEquals(listOf("b"), HomeLayout.folders(inst, s).single().apps)
+    }
+
+    @Test fun home_addAndRemoveFromFolder() {
+        var s = HomeLayout.createFolder(inst, HomeState(), "b")
+        s = HomeLayout.addToFolder(inst, s, "d", "f1")
+        assertEquals(listOf("a", "@f1", "c"), HomeLayout.tokens(inst, s))
+        assertEquals(listOf("b", "d"), HomeLayout.folders(inst, s).single().apps)
+        s = HomeLayout.removeFromFolder(inst, s, "f1", "b")
+        assertEquals(listOf("a", "@f1", "b", "c"), HomeLayout.tokens(inst, s))
+        s = HomeLayout.removeFromFolder(inst, s, "f1", "d")
+        assertEquals(inst, HomeLayout.tokens(inst, s).sorted())
+        assertTrue(HomeLayout.folders(inst, s).isEmpty())
+        assertTrue(HomeLayout.tokens(inst, s).none { HomeLayout.isFolder(it) })
+    }
+
+    @Test fun home_folderWithUninstalledAppsShrinksOrVanishes() {
+        var s = HomeLayout.createFolder(inst, HomeState(), "b")
+        s = HomeLayout.addToFolder(inst, s, "c", "f1")
+        assertEquals(listOf("c"), HomeLayout.folders(listOf("a", "c"), s).single().apps)
+        assertTrue(HomeLayout.folders(listOf("a"), s).isEmpty())
+    }
+
+    @Test fun home_cannotAddToTwoFolders() {
+        var s = HomeLayout.createFolder(inst, HomeState(), "a")
+        s = HomeLayout.createFolder(inst, s, "b")
+        val before = s
+        s = HomeLayout.addToFolder(inst, s, "a", "f2")
+        assertEquals(before, s)
+    }
+
+    @Test fun home_folderIdsDoNotClash() {
+        var s = HomeLayout.createFolder(inst, HomeState(), "a")
+        s = HomeLayout.createFolder(inst, s, "b")
+        assertEquals(listOf("f1", "f2"), HomeLayout.folders(inst, s).map { it.id })
+    }
+
+    @Test fun home_renameSanitizes() {
+        var s = HomeLayout.createFolder(inst, HomeState(), "a")
+        s = HomeLayout.rename(s, "f1", "  Game|Seru, ya  ")
+        assertEquals("Game Seru  ya", HomeLayout.folders(inst, s).single().name)
+        s = HomeLayout.rename(s, "f1", "   ")
+        assertEquals("Folder", HomeLayout.folders(inst, s).single().name)
+    }
+
+    @Test fun home_encodeDecodeRoundTrip() {
+        var s = HomeLayout.createFolder(inst, HomeState(), "b")
+        s = HomeLayout.addToFolder(inst, s, "d", "f1")
+        s = HomeLayout.rename(s, "f1", "Game")
+        val back = HomeLayout.decode(HomeLayout.encodeOrder(s), HomeLayout.encodeFolders(s))
+        assertEquals(HomeLayout.tokens(inst, s), HomeLayout.tokens(inst, back))
+        assertEquals(HomeLayout.folders(inst, s), HomeLayout.folders(inst, back))
+    }
+
+    @Test fun home_decodeIsForgiving() {
+        val s = HomeLayout.decode(null, "rusak\n|x|y")
+        assertTrue(s.order.isEmpty() && s.folders.isEmpty())
+    }
+
+    @Test fun iconTint_matrixShape() {
+        val m = IconTint.matrix(0xFF0A84FFL)
+        assertEquals(20, m.size)
+        assertEquals(listOf(0f, 0f, 0f, 1f, 0f), m.slice(15..19))
+        assertTrue(m[10] > m[0]) // biru lebih kuat dari merah
+    }
+
+    @Test fun iconStyle_fromName() {
+        assertEquals(IconStyle.THEMED, IconStyle.fromName("THEMED"))
+        assertEquals(IconStyle.ORIGINAL, IconStyle.fromName("x"))
+        assertEquals(IconStyle.ORIGINAL, AuroraSettings().iconStyle)
+    }
 }

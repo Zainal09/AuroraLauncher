@@ -60,6 +60,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -76,6 +78,10 @@ import id.aurora.launcher.logic.BackgroundMode
 import id.aurora.launcher.logic.Badges
 import id.aurora.launcher.logic.Effects
 import id.aurora.launcher.logic.GridSize
+import id.aurora.launcher.logic.HomeLayout
+import id.aurora.launcher.logic.HomeState
+import id.aurora.launcher.logic.IconStyle
+import id.aurora.launcher.logic.IconTint
 import id.aurora.launcher.logic.Gestures
 import id.aurora.launcher.logic.Dock
 import id.aurora.launcher.logic.GridMetrics
@@ -89,7 +95,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Overlay { NONE, CONTROL, SEARCH, SETTINGS, WIDGETS }
+enum class Overlay { NONE, CONTROL, SEARCH, SETTINGS, WIDGETS, FOLDER }
 
 private val DOCK_PREFERRED = listOf(
     "com.google.android.dialer",
@@ -126,12 +132,48 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
 
     val apps by produceState(emptyList<AppItem>(), ctx, refreshKey) { value = loadApps(ctx) }
     val grid = settings.grid
-    val pages = remember(apps, grid) { Paging.homePages(apps, grid.perPage) }
+    var overlay by remember { mutableStateOf(Overlay.NONE) }
+    var homeState by remember { mutableStateOf(store.loadHome()) }
+    fun updateHome(h: HomeState) {
+        homeState = h
+        store.saveHome(h)
+    }
+    val pkgs = remember(apps) { apps.map { it.pkg } }
+    val byPkg = remember(apps) { apps.associateBy { it.pkg } }
+    val folders = remember(pkgs, homeState) { HomeLayout.folders(pkgs, homeState) }
+    val tiles = remember(pkgs, byPkg, homeState) {
+        val fs = folders.associateBy { it.id }
+        HomeLayout.tokens(pkgs, homeState).mapNotNull { t ->
+            if (HomeLayout.isFolder(t)) {
+                fs[HomeLayout.folderId(t)]?.let { f -> HomeTile.Dir(f, f.apps.mapNotNull { byPkg[it] }) }
+            } else {
+                byPkg[t]?.let { HomeTile.App(it) }
+            }
+        }
+    }
+    val tint = remember(settings.iconStyle, settings.accentIndex) {
+        if (settings.iconStyle == IconStyle.THEMED) {
+            ColorFilter.colorMatrix(ColorMatrix(IconTint.matrix(Accents.color(settings.accentIndex))))
+        } else {
+            null
+        }
+    }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
+    val actions = HomeActions(
+        folders = folders,
+        move = { token, delta -> updateHome(HomeLayout.move(pkgs, homeState, token, delta)) },
+        newFolder = { pkg -> updateHome(HomeLayout.createFolder(pkgs, homeState, pkg)) },
+        toFolder = { pkg, id -> updateHome(HomeLayout.addToFolder(pkgs, homeState, pkg, id)) },
+        openFolder = { id ->
+            openFolderId = id
+            overlay = Overlay.FOLDER
+        },
+    )
+    val pages = remember(tiles, grid) { Paging.homePages(tiles, grid.perPage) }
     val pageCount = pages.size + 2 // widget + halaman home + App Library
     val pager = rememberPagerState(initialPage = Paging.HOME_START, pageCount = { pageCount })
     val badges by BadgeStore.counts.collectAsState()
     val scope = rememberCoroutineScope()
-    var overlay by remember { mutableStateOf(Overlay.NONE) }
 
     fun open(app: AppItem) {
         ctx.packageManager.getLaunchIntentForPackage(app.pkg)?.let { intent ->
@@ -205,7 +247,7 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
                                 },
                             ),
                         ) {
-                            AppGrid(pages[Paging.homeIndex(page)], palette, settings.showLabels, grid, badges, ::open)
+                            AppGrid(pages[Paging.homeIndex(page)], palette, settings.showLabels, grid, badges, tint, actions, ::open)
                         }
                         Paging.Kind.LIBRARY -> AppLibrary(apps, palette, ::open) { overlay = Overlay.SETTINGS }
                     }
@@ -216,7 +258,7 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
             PageDots(pageCount, pager.currentPage, palette)
 
             GlassBar(palette) {
-                dock.forEach { app -> AppIcon(app, palette, showLabel = false, badge = badges[app.pkg] ?: 0) { open(app) } }
+                dock.forEach { app -> AppIcon(app, palette, showLabel = false, badge = badges[app.pkg] ?: 0, tint = tint) { open(app) } }
             }
         }
 
@@ -228,6 +270,24 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
         }
         AnimatedVisibility(overlay == Overlay.SETTINGS, enter = fadeIn(), exit = fadeOut()) {
             SettingsOverlay(settings, palette, onChange = ::update, onClose = { overlay = Overlay.NONE })
+        }
+        val openFolder = folders.firstOrNull { it.id == openFolderId }
+        LaunchedEffect(openFolder, overlay) {
+            if (overlay == Overlay.FOLDER && openFolder == null) overlay = Overlay.NONE
+        }
+        AnimatedVisibility(overlay == Overlay.FOLDER && openFolder != null, enter = fadeIn(), exit = fadeOut()) {
+            openFolder?.let { f ->
+                FolderOverlay(
+                    folder = f,
+                    apps = f.apps.mapNotNull { byPkg[it] },
+                    p = palette,
+                    tint = tint,
+                    onRename = { name -> updateHome(HomeLayout.rename(homeState, f.id, name)) },
+                    onRemove = { app -> updateHome(HomeLayout.removeFromFolder(pkgs, homeState, f.id, app.pkg)) },
+                    onOpen = ::open,
+                    onClose = { overlay = Overlay.NONE },
+                )
+            }
         }
         AnimatedVisibility(overlay == Overlay.WIDGETS, enter = fadeIn(), exit = fadeOut()) {
             WidgetPicker(widgets, palette, onPick = { overlay = Overlay.NONE; widgets.add(it) }, onClose = { overlay = Overlay.NONE })
@@ -312,11 +372,13 @@ private fun Clock(p: Palette, sizeSp: Float, onLongPress: () -> Unit) {
 
 @Composable
 private fun AppGrid(
-    apps: List<AppItem>,
+    tiles: List<HomeTile>,
     p: Palette,
     showLabels: Boolean,
     grid: GridSize,
     badges: Map<String, Int>,
+    tint: ColorFilter?,
+    actions: HomeActions,
     onOpen: (AppItem) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -325,15 +387,27 @@ private fun AppGrid(
         val iconSize = GridMetrics.iconSize(slot, slotW).dp
         val labelW = GridMetrics.labelWidth(slotW).dp
         val labels = showLabels && GridMetrics.labelsFit(slot)
-        val rows = apps.chunked(grid.columns)
+        val rows = tiles.chunked(grid.columns)
         Column(Modifier.fillMaxSize()) {
             // Selalu 6 slot baris setinggi sama: halaman yang isinya sedikit tetap rapi dari atas.
             repeat(grid.rows) { r ->
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     val row = rows.getOrNull(r).orEmpty()
-                    row.forEach { app ->
+                    row.forEach { tile ->
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            AppIcon(app, p, iconSize, showLabel = labels, labelWidth = labelW, badge = badges[app.pkg] ?: 0) { onOpen(app) }
+                            when (tile) {
+                                is HomeTile.App -> AppIcon(
+                                    tile.app,
+                                    p,
+                                    iconSize,
+                                    showLabel = labels,
+                                    labelWidth = labelW,
+                                    badge = badges[tile.app.pkg] ?: 0,
+                                    tint = tint,
+                                    extraMenu = actions.appMenu(tile.app.pkg),
+                                ) { onOpen(tile.app) }
+                                is HomeTile.Dir -> FolderIcon(tile, p, iconSize, labels, labelW, tint, actions)
+                            }
                         }
                     }
                     repeat(grid.columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -352,6 +426,8 @@ fun AppIcon(
     showLabel: Boolean = true,
     labelWidth: Dp = 68.dp,
     badge: Int = 0,
+    tint: ColorFilter? = null,
+    extraMenu: List<Pair<String, () -> Unit>> = emptyList(),
     onClick: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -368,6 +444,7 @@ fun AppIcon(
                 Image(
                     bitmap = app.icon,
                     contentDescription = app.label,
+                    colorFilter = tint,
                     modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
                 )
                 if (badge > 0) {
@@ -401,6 +478,12 @@ fun AppIcon(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            extraMenu.forEach { (label, action) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = {
+                    menu = false
+                    action()
+                })
+            }
             DropdownMenuItem(text = { Text("Info aplikasi") }, onClick = {
                 menu = false
                 ctx.startActivity(

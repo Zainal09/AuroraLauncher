@@ -139,6 +139,7 @@ data class AuroraSettings(
     val background: BackgroundMode = BackgroundMode.AURORA,
     val grid: GridSize = GridSize.G4X6,
     val gestures: Boolean = true,
+    val iconStyle: IconStyle = IconStyle.ORIGINAL,
 ) {
     fun sanitized(): AuroraSettings = copy(
         accentIndex = accentIndex.coerceIn(0, Accents.COLORS.lastIndex),
@@ -257,4 +258,139 @@ object Brightness {
     fun toFraction(value: Int): Float = value.coerceIn(1, MAX) / MAX.toFloat()
 
     fun fromFraction(f: Float): Int = Math.round(f.coerceIn(0f, 1f) * MAX).coerceIn(1, MAX)
+}
+
+enum class IconStyle(val label: String) {
+    ORIGINAL("Asli"),
+    THEMED("Tema");
+
+    companion object {
+        fun fromName(name: String?): IconStyle = entries.firstOrNull { it.name == name } ?: ORIGINAL
+    }
+}
+
+/** Ikon bertema: abu-abu lalu diwarnai warna aksen. Matriks 4x5 (baris-demi-baris) untuk ColorMatrix. */
+object IconTint {
+    private const val BOOST = 1.4f
+
+    fun matrix(accentArgb: Long): FloatArray {
+        val r = ((accentArgb shr 16) and 0xFF) / 255f
+        val g = ((accentArgb shr 8) and 0xFF) / 255f
+        val b = (accentArgb and 0xFF) / 255f
+        fun row(c: Float) = floatArrayOf(0.213f * c * BOOST, 0.715f * c * BOOST, 0.072f * c * BOOST, 0f, 0f)
+        return row(r) + row(g) + row(b) + floatArrayOf(0f, 0f, 0f, 1f, 0f)
+    }
+}
+
+data class Folder(val id: String, val name: String, val apps: List<String>)
+
+/** [order]: urutan token di home; token = nama paket, atau "@id" untuk folder. */
+data class HomeState(val order: List<String> = emptyList(), val folders: List<Folder> = emptyList())
+
+object HomeLayout {
+    const val PREFIX = "@"
+    const val DEFAULT_NAME = "Folder"
+
+    fun isFolder(token: String) = token.startsWith(PREFIX)
+    fun folderId(token: String) = token.removePrefix(PREFIX)
+    fun token(f: Folder) = PREFIX + f.id
+
+    fun cleanName(name: String): String {
+        val n = name.replace('|', ' ').replace(',', ' ').replace('\n', ' ').trim().take(20)
+        return n.ifBlank { DEFAULT_NAME }
+    }
+
+    /** Folder yang masih berlaku: isi hanya aplikasi terpasang, folder kosong dibuang. */
+    fun folders(installed: List<String>, s: HomeState): List<Folder> {
+        val inst = installed.toSet()
+        val taken = HashSet<String>()
+        return s.folders.mapNotNull { f ->
+            val apps = f.apps.filter { it in inst && taken.add(it) }
+            if (apps.isEmpty()) null else f.copy(apps = apps)
+        }
+    }
+
+    /** Urutan akhir isi home: aplikasi di dalam folder tidak muncul sendiri. */
+    fun tokens(installed: List<String>, s: HomeState): List<String> {
+        val inst = installed.toSet()
+        val fs = folders(installed, s)
+        val inFolder = fs.flatMap { it.apps }.toSet()
+        val ids = fs.map { it.id }.toSet()
+        val out = LinkedHashSet<String>()
+        for (t in s.order) {
+            if (isFolder(t)) {
+                if (folderId(t) in ids) out.add(t)
+            } else if (t in inst && t !in inFolder) out.add(t)
+        }
+        for (f in fs) out.add(token(f))
+        for (p in installed) if (p !in inFolder) out.add(p)
+        return out.toList()
+    }
+
+    fun move(installed: List<String>, s: HomeState, token: String, delta: Int): HomeState {
+        val t = tokens(installed, s)
+        val i = t.indexOf(token)
+        if (i < 0) return s
+        val j = (i + delta).coerceIn(0, t.lastIndex)
+        if (i == j) return s.copy(order = t, folders = folders(installed, s))
+        val m = t.toMutableList()
+        m.removeAt(i)
+        m.add(j, token)
+        return s.copy(order = m, folders = folders(installed, s))
+    }
+
+    private fun nextId(fs: List<Folder>): String =
+        "f" + ((fs.mapNotNull { it.id.removePrefix("f").toIntOrNull() }.maxOrNull() ?: 0) + 1)
+
+    fun createFolder(installed: List<String>, s: HomeState, pkg: String): HomeState {
+        val t = tokens(installed, s)
+        val i = t.indexOf(pkg)
+        if (i < 0) return s
+        val fs = folders(installed, s)
+        val f = Folder(nextId(fs), DEFAULT_NAME, listOf(pkg))
+        val order = t.toMutableList()
+        order[i] = token(f)
+        return HomeState(order, fs + f)
+    }
+
+    fun addToFolder(installed: List<String>, s: HomeState, pkg: String, folderId: String): HomeState {
+        val fs = folders(installed, s)
+        if (fs.none { it.id == folderId } || fs.any { pkg in it.apps }) return s
+        val order = tokens(installed, s).filter { it != pkg }
+        return HomeState(order, fs.map { if (it.id == folderId) it.copy(apps = it.apps + pkg) else it })
+    }
+
+    fun removeFromFolder(installed: List<String>, s: HomeState, folderId: String, pkg: String): HomeState {
+        val fs = folders(installed, s)
+        val f = fs.firstOrNull { it.id == folderId } ?: return s
+        if (pkg !in f.apps) return s
+        val t = tokens(installed, s)
+        val rest = f.apps - pkg
+        val pos = t.indexOf(token(f))
+        val order = t.toMutableList()
+        if (rest.isEmpty()) {
+            order[pos] = pkg
+            return HomeState(order, fs.filter { it.id != folderId })
+        }
+        order.add(pos + 1, pkg)
+        return HomeState(order, fs.map { if (it.id == folderId) it.copy(apps = rest) else it })
+    }
+
+    fun rename(s: HomeState, folderId: String, name: String): HomeState =
+        s.copy(folders = s.folders.map { if (it.id == folderId) it.copy(name = cleanName(name)) else it })
+
+    fun encodeOrder(s: HomeState): String = s.order.joinToString(",")
+
+    fun encodeFolders(s: HomeState): String =
+        s.folders.joinToString("\n") { "${it.id}|${cleanName(it.name)}|${it.apps.joinToString(",")}" }
+
+    fun decode(order: String?, folders: String?): HomeState {
+        val o = order.orEmpty().split(",").filter { it.isNotBlank() }
+        val f = folders.orEmpty().split("\n").mapNotNull { line ->
+            val p = line.split("|", limit = 3)
+            if (p.size < 3 || p[0].isBlank()) null
+            else Folder(p[0], cleanName(p[1]), p[2].split(",").filter { it.isNotBlank() })
+        }
+        return HomeState(o, f)
+    }
 }

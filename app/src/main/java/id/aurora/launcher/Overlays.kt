@@ -63,6 +63,7 @@ import id.aurora.launcher.logic.BackgroundMode
 import id.aurora.launcher.logic.Brightness
 import id.aurora.launcher.logic.GridSize
 import id.aurora.launcher.logic.IconPaths
+import id.aurora.launcher.logic.IconStyle
 import id.aurora.launcher.logic.Search
 import id.aurora.launcher.logic.ThemeMode
 
@@ -305,6 +306,23 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                             .clip(RoundedCornerShape(50))
                             .background(if (on) p.accent else p.text.copy(alpha = 0.10f))
                             .clickable { onChange(s.copy(grid = g)) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            Text("Gaya ikon", color = p.subtext, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconStyle.entries.forEach { st ->
+                    val on = s.iconStyle == st
+                    Text(
+                        st.label,
+                        color = if (on) Color.White else p.text,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (on) p.accent else p.text.copy(alpha = 0.10f))
+                            .clickable { onChange(s.copy(iconStyle = st)) }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }

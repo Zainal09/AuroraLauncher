@@ -11,6 +11,9 @@ import id.aurora.launcher.logic.AppRef
 import id.aurora.launcher.logic.AuroraSettings
 import id.aurora.launcher.logic.BackgroundMode
 import id.aurora.launcher.logic.GridSize
+import id.aurora.launcher.logic.HomeLayout
+import id.aurora.launcher.logic.HomeState
+import id.aurora.launcher.logic.IconStyle
 import id.aurora.launcher.logic.ThemeMode
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +52,17 @@ class SettingsStore(ctx: Context) {
         background = BackgroundMode.fromName(sp.getString("bg", null)),
         grid = GridSize.fromName(sp.getString("grid", null)),
         gestures = sp.getBoolean("gestures", true),
+        iconStyle = IconStyle.fromName(sp.getString("iconStyle", null)),
     ).sanitized()
+
+    fun loadHome(): HomeState = HomeLayout.decode(sp.getString("home_order", null), sp.getString("home_folders", null))
+
+    fun saveHome(h: HomeState) {
+        sp.edit()
+            .putString("home_order", HomeLayout.encodeOrder(h))
+            .putString("home_folders", HomeLayout.encodeFolders(h))
+            .apply()
+    }
 
     fun save(s: AuroraSettings) {
         sp.edit()
@@ -60,6 +73,7 @@ class SettingsStore(ctx: Context) {
             .putString("bg", s.background.name)
             .putString("grid", s.grid.name)
             .putBoolean("gestures", s.gestures)
+            .putString("iconStyle", s.iconStyle.name)
             .apply()
     }
 }
