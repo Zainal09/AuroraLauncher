@@ -39,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import id.aurora.launcher.logic.Glance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -190,13 +192,16 @@ fun WidgetsPage(ctrl: WidgetController, p: Palette, onAdd: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("Widget", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            Column {
+                Text(Glance.greeting(java.time.LocalTime.now().hour), color = p.subtext, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("Widget", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Light)
+            }
             if (ctrl.ids.isNotEmpty()) {
                 Text(
                     if (editing) "Selesai" else "Ubah",
                     color = p.accent,
                     fontSize = 15.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { editing = !editing }.padding(8.dp),
+                    modifier = Modifier.glass(p, 50.dp).clickable { editing = !editing }.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }
@@ -220,8 +225,8 @@ fun WidgetsPage(ctrl: WidgetController, p: Palette, onAdd: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(p.accent)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.horizontalGradient(listOf(p.accent, p.accent.copy(alpha = 0.7f))))
                     .clickable(onClick = onAdd)
                     .padding(vertical = 14.dp),
                 textAlign = TextAlign.Center,
@@ -237,7 +242,7 @@ private fun WidgetCard(ctrl: WidgetController, id: Int, p: Palette, editing: Boo
     // minHeight dari sistem dalam piksel; ubah ke dp dan batasi agar masuk akal.
     val heightDp = (info.minHeight / density).coerceIn(90f, 360f)
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(heightDp.dp).clip(RoundedCornerShape(24.dp)).background(p.glass),
+        Modifier.fillMaxWidth().height(heightDp.dp).glass(p, 28.dp, elevation = 6.dp),
     ) {
         val w = maxWidth.value.toInt()
         val h = heightDp.toInt()
@@ -282,7 +287,7 @@ fun WidgetPicker(ctrl: WidgetController, p: Palette, onPick: (AppWidgetProviderI
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(p.panel)
-                .border(1.dp, p.border, RoundedCornerShape(28.dp))
+                .border(1.dp, p.rim, RoundedCornerShape(28.dp))
                 .consumeTaps()
                 .padding(vertical = 16.dp),
         ) {

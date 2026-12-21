@@ -130,7 +130,7 @@ fun ControlCenter(p: Palette, onClose: () -> Unit, onAuroraSettings: () -> Unit)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(32.dp))
                 .background(p.panel)
-                .border(1.dp, p.border, RoundedCornerShape(32.dp))
+                .border(1.dp, p.rim, RoundedCornerShape(32.dp))
                 .consumeTaps()
                 .padding(20.dp),
         ) {
@@ -252,7 +252,7 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(p.panel)
-                .border(1.dp, p.border, RoundedCornerShape(28.dp))
+                .border(1.dp, p.rim, RoundedCornerShape(28.dp))
                 .consumeTaps()
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),

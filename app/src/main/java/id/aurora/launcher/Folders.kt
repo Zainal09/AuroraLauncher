@@ -91,7 +91,7 @@ fun FolderIcon(
                     .size(size)
                     .clip(RoundedCornerShape(size * 0.23f))
                     .background(p.glass)
-                    .border(1.dp, p.border, RoundedCornerShape(size * 0.23f))
+                    .border(1.dp, p.rim, RoundedCornerShape(size * 0.23f))
                     .padding(size * 0.08f),
                 verticalArrangement = Arrangement.SpaceEvenly,
             ) {
@@ -158,7 +158,7 @@ fun FolderOverlay(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(p.panel)
-                .border(1.dp, p.border, RoundedCornerShape(28.dp))
+                .border(1.dp, p.rim, RoundedCornerShape(28.dp))
                 .consumeTaps()
                 .padding(vertical = 16.dp),
         ) {

@@ -428,4 +428,29 @@ class LogicTest {
         assertEquals(IconStyle.ORIGINAL, IconStyle.fromName("x"))
         assertEquals(IconStyle.ORIGINAL, AuroraSettings().iconStyle)
     }
+
+    @Test fun glance_greeting() {
+        assertEquals("Selamat pagi", Glance.greeting(4))
+        assertEquals("Selamat pagi", Glance.greeting(10))
+        assertEquals("Selamat siang", Glance.greeting(12))
+        assertEquals("Selamat sore", Glance.greeting(17))
+        assertEquals("Selamat malam", Glance.greeting(18))
+        assertEquals("Selamat malam", Glance.greeting(0))
+        assertEquals("Selamat malam", Glance.greeting(3))
+    }
+
+    @Test fun glance_notifications() {
+        assertEquals("Tidak ada notifikasi", Glance.notifications(0))
+        assertEquals("1 notifikasi", Glance.notifications(1))
+        assertEquals("12 notifikasi", Glance.notifications(12))
+        assertEquals("99+ notifikasi", Glance.notifications(240))
+    }
+
+    @Test fun glance_battery() {
+        assertEquals(87, Glance.batteryPercent(87, 100))
+        assertEquals(50, Glance.batteryPercent(2500, 5000))
+        assertEquals(-1, Glance.batteryPercent(-1, 100))
+        assertEquals(-1, Glance.batteryPercent(50, 0))
+        assertEquals(100, Glance.batteryPercent(120, 100))
+    }
 }

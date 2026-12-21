@@ -394,3 +394,23 @@ object HomeLayout {
         return HomeState(o, f)
     }
 }
+
+/** Teks ringkas di bawah jam. Murni supaya mudah diuji. */
+object Glance {
+    fun greeting(hour: Int): String = when (hour) {
+        in 4..10 -> "Selamat pagi"
+        in 11..14 -> "Selamat siang"
+        in 15..17 -> "Selamat sore"
+        else -> "Selamat malam"
+    }
+
+    fun notifications(total: Int): String = when {
+        total <= 0 -> "Tidak ada notifikasi"
+        total == 1 -> "1 notifikasi"
+        else -> "${Badges.label(total)} notifikasi"
+    }
+
+    /** -1 bila data baterai tidak tersedia. */
+    fun batteryPercent(level: Int, scale: Int): Int =
+        if (level < 0 || scale <= 0) -1 else (level * 100 / scale).coerceIn(0, 100)
+}

@@ -11,6 +11,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import id.aurora.launcher.logic.Glance
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -205,10 +212,11 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
             Brush.verticalGradient(listOf(Color.Black.copy(alpha = a), Color.Transparent, Color.Black.copy(alpha = a * 1.5f))),
         )
     } else {
-        Modifier.background(palette.background)
+        Modifier
     }
 
     Box(Modifier.fillMaxSize().then(backdrop)) {
+        if (settings.background != BackgroundMode.WALLPAPER) AuroraBackground(palette, Modifier.fillMaxSize())
         Column(
             Modifier
                 .fillMaxSize()
@@ -221,7 +229,15 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
                 ControlHandle(palette) { overlay = Overlay.CONTROL }
             }
 
-            Clock(palette, GridMetrics.clockSize(LocalConfiguration.current.screenHeightDp.toFloat()), onLongPress = { overlay = Overlay.SETTINGS })
+            val screenH = LocalConfiguration.current.screenHeightDp.toFloat()
+            Clock(
+                p = palette,
+                sizeSp = GridMetrics.clockSize(screenH) * 0.92f,
+                notifTotal = badges.values.sum(),
+                showGlance = screenH >= 760f,
+                onNotifClick = { overlay = Overlay.SETTINGS },
+                onLongPress = { overlay = Overlay.SETTINGS },
+            )
 
             HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
                 Box(
@@ -340,7 +356,15 @@ private fun ControlHandle(p: Palette, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Clock(p: Palette, sizeSp: Float, onLongPress: () -> Unit) {
+private fun Clock(
+    p: Palette,
+    sizeSp: Float,
+    notifTotal: Int,
+    showGlance: Boolean,
+    onNotifClick: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val ctx = LocalContext.current
     val now by produceState(LocalDateTime.now()) {
         while (true) {
             value = LocalDateTime.now()
@@ -348,26 +372,66 @@ private fun Clock(p: Palette, sizeSp: Float, onLongPress: () -> Unit) {
         }
     }
     val locale = Locale.getDefault()
+    val colonAlpha = if (now.second % 2 == 0) 1f else 0.35f
+    val time = buildAnnotatedString {
+        append(now.format(DateTimeFormatter.ofPattern("HH", locale)))
+        withStyle(SpanStyle(color = p.accent.copy(alpha = colonAlpha), fontWeight = FontWeight.Normal)) { append(":") }
+        withStyle(SpanStyle(color = p.text.copy(alpha = 0.78f))) { append(now.format(DateTimeFormatter.ofPattern("mm", locale))) }
+    }
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 8.dp)
-            .combinedClickable(onClick = {}, onLongClick = onLongPress),
+            .padding(top = 4.dp, bottom = 6.dp)
+            .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}, onLongClick = onLongPress),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)),
+            now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)).uppercase(locale),
             color = p.subtext,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            letterSpacing = 2.sp,
+            fontWeight = FontWeight.SemiBold,
         )
         Text(
-            now.format(DateTimeFormatter.ofPattern("HH:mm", locale)),
+            time,
             color = p.text,
             fontSize = sizeSp.sp,
-            fontWeight = FontWeight.Light,
+            fontWeight = FontWeight.ExtraLight,
+            letterSpacing = (-2).sp,
+            lineHeight = (sizeSp * 1.05f).sp,
         )
+        if (showGlance) {
+            val battery = batteryPercent(ctx)
+            val granted = isNotificationAccessGranted(ctx)
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlancePill(Glance.greeting(now.hour), p)
+                if (battery >= 0) GlancePill("$battery%", p)
+                GlancePill(
+                    if (granted) Glance.notifications(notifTotal) else "Aktifkan notifikasi",
+                    p,
+                    highlight = granted && notifTotal > 0,
+                    onClick = if (granted) null else onNotifClick,
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun GlancePill(text: String, p: Palette, highlight: Boolean = false, onClick: (() -> Unit)? = null) {
+    Text(
+        text,
+        color = if (highlight) Color.White else p.text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (highlight) p.accent.copy(alpha = 0.85f) else Color.Transparent)
+            .then(if (highlight) Modifier else Modifier.glass(p, 50.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    )
 }
 
 @Composable
@@ -432,11 +496,13 @@ fun AppIcon(
 ) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    val src = remember { MutableInteractionSource() }
     Box {
         Column(
             Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                .pressScale(src)
+                .clip(RoundedCornerShape(18.dp))
+                .combinedClickable(interactionSource = src, indication = null, onClick = onClick, onLongClick = { menu = true })
                 .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -445,7 +511,10 @@ fun AppIcon(
                     bitmap = app.icon,
                     contentDescription = app.label,
                     colorFilter = tint,
-                    modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
+                    modifier = Modifier
+                        .size(size)
+                        .shadow(6.dp, RoundedCornerShape(size * 0.26f), ambientColor = p.shadow, spotColor = p.shadow)
+                        .clip(RoundedCornerShape(size * 0.26f)),
                 )
                 if (badge > 0) {
                     Text(
@@ -460,6 +529,7 @@ fun AppIcon(
                             .defaultMinSize(minWidth = 20.dp)
                             .clip(RoundedCornerShape(50))
                             .background(Color(0xFFFF3B30))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(50))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         textAlign = TextAlign.Center,
                     )
@@ -521,8 +591,7 @@ private fun AppLibrary(apps: List<AppItem>, p: Palette, onOpen: (AppItem) -> Uni
         LazyColumn(
             Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(24.dp))
-                .background(p.glass),
+                .glass(p, 28.dp),
         ) {
             items(apps.size, key = { apps[it].pkg }) { i ->
                 AppRow(apps[i], p, onOpen)
@@ -552,10 +621,9 @@ private fun SearchPill(p: Palette, onClick: () -> Unit) {
         Modifier
             .padding(horizontal = 56.dp, vertical = 6.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
-            .background(p.glass)
+            .glass(p, 50.dp, elevation = 4.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -572,12 +640,16 @@ private fun PageDots(count: Int, current: Int, p: Palette) {
         horizontalArrangement = Arrangement.Center,
     ) {
         repeat(count) { i ->
+            val on = i == current
+            val w by animateDpAsState(if (on) 20.dp else 7.dp, label = "dotW")
+            val al by animateFloatAsState(if (on) 0.95f else 0.35f, label = "dotA")
             Box(
                 Modifier
-                    .padding(horizontal = 4.dp)
-                    .size(7.dp)
+                    .padding(horizontal = 3.dp)
+                    .height(7.dp)
+                    .width(w)
                     .clip(CircleShape)
-                    .background(p.text.copy(alpha = if (i == current) 0.95f else 0.35f)),
+                    .background(if (on) p.accent.copy(alpha = 0.95f) else p.text.copy(alpha = al)),
             )
         }
     }
@@ -588,10 +660,8 @@ fun GlassBar(p: Palette, content: @Composable () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(p.glass)
-            .border(1.dp, p.border, RoundedCornerShape(32.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .glass(p, 36.dp, elevation = 12.dp)
             .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) { content() }
