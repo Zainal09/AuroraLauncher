@@ -311,4 +311,23 @@ class LogicTest {
         assertFalse(ToggleState.isOn(0))
         assertFalse(ToggleState.isOn(2))
     }
+
+    @Test fun gestures_classify() {
+        assertEquals(Gestures.Swipe.DOWN, Gestures.classify(120f))
+        assertEquals(Gestures.Swipe.UP, Gestures.classify(-120f))
+        assertEquals(Gestures.Swipe.NONE, Gestures.classify(40f))
+        assertEquals(Gestures.Swipe.NONE, Gestures.classify(-89f))
+        assertEquals(Gestures.Swipe.DOWN, Gestures.classify(90f))
+    }
+
+    @Test fun brightness_conversion() {
+        assertEquals(1, Brightness.fromFraction(0f))
+        assertEquals(255, Brightness.fromFraction(1f))
+        assertEquals(128, Brightness.fromFraction(0.5f))
+        assertEquals(1f, Brightness.toFraction(255))
+        assertTrue(Brightness.toFraction(0) > 0f)
+        assertEquals(1f, Brightness.toFraction(999))
+    }
+
+    @Test fun settings_gesturesOnByDefault() = assertTrue(AuroraSettings().gestures)
 }

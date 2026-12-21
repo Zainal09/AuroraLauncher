@@ -138,6 +138,7 @@ data class AuroraSettings(
     val showLabels: Boolean = true,
     val background: BackgroundMode = BackgroundMode.AURORA,
     val grid: GridSize = GridSize.G4X6,
+    val gestures: Boolean = true,
 ) {
     fun sanitized(): AuroraSettings = copy(
         accentIndex = accentIndex.coerceIn(0, Accents.COLORS.lastIndex),
@@ -233,4 +234,27 @@ object Updates {
 /** Status tombol Pusat Kontrol. Nilai Settings.Global.getInt: 1 = hidup. */
 object ToggleState {
     fun isOn(globalValue: Int): Boolean = globalValue == 1
+}
+
+/** Gestur geser di halaman home. */
+object Gestures {
+    enum class Swipe { NONE, DOWN, UP }
+
+    const val THRESHOLD = 90f // piksel
+
+    /** [totalDy] positif = geser ke bawah. */
+    fun classify(totalDy: Float, threshold: Float = THRESHOLD): Swipe = when {
+        totalDy >= threshold -> Swipe.DOWN
+        totalDy <= -threshold -> Swipe.UP
+        else -> Swipe.NONE
+    }
+}
+
+/** Kecerahan layar sistem: nilai 0..255, minimal 1 agar layar tidak mati total. */
+object Brightness {
+    const val MAX = 255
+
+    fun toFraction(value: Int): Float = value.coerceIn(1, MAX) / MAX.toFloat()
+
+    fun fromFraction(f: Float): Int = Math.round(f.coerceIn(0f, 1f) * MAX).coerceIn(1, MAX)
 }

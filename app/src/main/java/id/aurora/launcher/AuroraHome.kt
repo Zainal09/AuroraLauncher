@@ -76,6 +76,7 @@ import id.aurora.launcher.logic.BackgroundMode
 import id.aurora.launcher.logic.Badges
 import id.aurora.launcher.logic.Effects
 import id.aurora.launcher.logic.GridSize
+import id.aurora.launcher.logic.Gestures
 import id.aurora.launcher.logic.Dock
 import id.aurora.launcher.logic.GridMetrics
 import id.aurora.launcher.logic.IconPaths
@@ -192,7 +193,20 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
                 ) {
                     when (Paging.kind(page, pages.size)) {
                         Paging.Kind.WIDGETS -> WidgetsPage(widgets, palette) { overlay = Overlay.WIDGETS }
-                        Paging.Kind.HOME -> AppGrid(pages[Paging.homeIndex(page)], palette, settings.showLabels, grid, badges, ::open)
+                        Paging.Kind.HOME -> Box(
+                            Modifier.fillMaxSize().then(
+                                if (settings.gestures) {
+                                    Modifier.homeSwipes(
+                                        onDown = { overlay = Overlay.SEARCH },
+                                        onUp = { scope.launch { pager.animateScrollToPage(pageCount - 1) } },
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        ) {
+                            AppGrid(pages[Paging.homeIndex(page)], palette, settings.showLabels, grid, badges, ::open)
+                        }
                         Paging.Kind.LIBRARY -> AppLibrary(apps, palette, ::open) { overlay = Overlay.SETTINGS }
                     }
                 }
@@ -219,6 +233,22 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
             WidgetPicker(widgets, palette, onPick = { overlay = Overlay.NONE; widgets.add(it) }, onClose = { overlay = Overlay.NONE })
         }
     }
+}
+
+/** Geser turun di halaman home = Cari, geser naik = App Library. */
+private fun Modifier.homeSwipes(onDown: () -> Unit, onUp: () -> Unit): Modifier = pointerInput(Unit) {
+    var total = 0f
+    detectVerticalDragGestures(
+        onDragStart = { total = 0f },
+        onDragEnd = {
+            when (Gestures.classify(total)) {
+                Gestures.Swipe.DOWN -> onDown()
+                Gestures.Swipe.UP -> onUp()
+                Gestures.Swipe.NONE -> {}
+            }
+        },
+        onDragCancel = { total = 0f },
+    ) { _, dy -> total += dy }
 }
 
 @Composable

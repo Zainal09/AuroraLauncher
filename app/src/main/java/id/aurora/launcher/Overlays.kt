@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import id.aurora.launcher.logic.Accents
 import id.aurora.launcher.logic.AuroraSettings
 import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.Brightness
 import id.aurora.launcher.logic.GridSize
 import id.aurora.launcher.logic.IconPaths
 import id.aurora.launcher.logic.Search
@@ -155,6 +156,7 @@ fun ControlCenter(p: Palette, onClose: () -> Unit, onAuroraSettings: () -> Unit)
                 },
                 valueRange = 0f..maxVol.toFloat(),
             )
+            BrightnessRow(p)
         }
     }
 }
@@ -334,6 +336,14 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                 Switch(checked = s.showLabels, onCheckedChange = { onChange(s.copy(showLabels = it)) })
             }
 
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Gestur geser", color = p.text, fontSize = 16.sp)
+                    Text("Turun = Cari, naik = App Library", color = p.subtext, fontSize = 12.sp)
+                }
+                Switch(checked = s.gestures, onCheckedChange = { onChange(s.copy(gestures = it)) })
+            }
+
             val ctx = LocalContext.current
             val granted = isNotificationAccessGranted(ctx)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -429,4 +439,51 @@ private fun UpdateRow(p: Palette) {
                 .padding(8.dp),
         )
     }
+}
+
+@Composable
+private fun BrightnessRow(p: Palette) {
+    val ctx = LocalContext.current
+    val canWrite = Settings.System.canWrite(ctx)
+    var level by remember {
+        mutableFloatStateOf(
+            Brightness.toFraction(Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)),
+        )
+    }
+    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconGlyph(IconPaths.TUNE, p.subtext, 16.dp)
+        Text("Kecerahan", color = p.subtext, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp).weight(1f))
+        if (!canWrite) {
+            Text(
+                "Izinkan",
+                color = p.accent,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        try {
+                            ctx.startActivity(
+                                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } catch (_: ActivityNotFoundException) {
+                        }
+                    }
+                    .padding(8.dp),
+            )
+        }
+    }
+    Slider(
+        value = level,
+        enabled = canWrite,
+        onValueChange = {
+            level = it
+            try {
+                Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, Brightness.fromFraction(it))
+            } catch (_: Exception) {
+            }
+        },
+        valueRange = 0f..1f,
+    )
 }

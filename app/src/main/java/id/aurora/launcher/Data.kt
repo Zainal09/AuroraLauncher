@@ -48,6 +48,7 @@ class SettingsStore(ctx: Context) {
         showLabels = sp.getBoolean("labels", true),
         background = BackgroundMode.fromName(sp.getString("bg", null)),
         grid = GridSize.fromName(sp.getString("grid", null)),
+        gestures = sp.getBoolean("gestures", true),
     ).sanitized()
 
     fun save(s: AuroraSettings) {
@@ -58,6 +59,7 @@ class SettingsStore(ctx: Context) {
             .putBoolean("labels", s.showLabels)
             .putString("bg", s.background.name)
             .putString("grid", s.grid.name)
+            .putBoolean("gestures", s.gestures)
             .apply()
     }
 }
