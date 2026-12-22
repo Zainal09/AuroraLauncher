@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import id.aurora.launcher.logic.Accents
 import id.aurora.launcher.logic.AuroraSettings
 import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.ZoneChoice
 import id.aurora.launcher.logic.Brightness
 import id.aurora.launcher.logic.GridSize
 import id.aurora.launcher.logic.IconPaths
@@ -279,7 +280,7 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
 
             Text("Latar", color = p.subtext, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(BackgroundMode.AURORA to "Aurora", BackgroundMode.WALLPAPER to "Wallpaper sistem").forEach { (mode, name) ->
+                listOf(BackgroundMode.AURORA to "Aurora", BackgroundMode.EARTH to "Bumi 24 Jam", BackgroundMode.WALLPAPER to "Wallpaper sistem").forEach { (mode, name) ->
                     val on = s.background == mode
                     Text(
                         name,
@@ -292,6 +293,31 @@ fun SettingsOverlay(s: AuroraSettings, p: Palette, onChange: (AuroraSettings) ->
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
+            }
+
+            Text("Zona waktu jam", color = p.subtext, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ZoneChoice.entries.forEach { z ->
+                    val on = s.zone == z
+                    Text(
+                        z.label,
+                        color = if (on) Color.White else p.text,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (on) p.accent else p.text.copy(alpha = 0.10f))
+                            .clickable { onChange(s.copy(zone = z)) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Bumi berputar", color = p.text, fontSize = 16.sp)
+                    Text("Berlaku di latar Bumi 24 Jam dan wallpaper live", color = p.subtext, fontSize = 12.sp)
+                }
+                Switch(checked = s.earthSpin, onCheckedChange = { onChange(s.copy(earthSpin = it)) })
             }
 
             Text("Ukuran grid", color = p.subtext, fontSize = 13.sp)

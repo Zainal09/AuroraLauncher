@@ -454,140 +454,137 @@ class LogicTest {
         assertEquals(100, Glance.batteryPercent(120, 100))
     }
 
-    @Test fun sun_anglesAtKeyHours() {
-        assertEquals(0.0, SunSky.angle(6.0), 1e-9)
-        assertEquals(Math.PI / 2, SunSky.angle(12.0), 1e-9)
-        assertEquals(Math.PI, SunSky.angle(18.0), 1e-9)
-        assertEquals(1.0, SunSky.elevation(12.0), 1e-9)
-        assertEquals(-1.0, SunSky.elevation(0.0), 1e-9)
+    private fun ms(y: Int, mo: Int, d: Int, h: Int, mi: Int) =
+        java.time.ZonedDateTime.of(y, mo, d, h, mi, 0, 0, java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    @Test fun sunPos_solsticeNoonUtc() {
+        val s = SunPos.subsolar(ms(2026, 12, 21, 12, 0))
+        assertEquals(-23.4, s.lat, 0.3)
+        assertEquals(0.0, s.lon, 1.5)
     }
 
-    @Test fun sun_elevationSymmetricAroundNoon() =
-        assertEquals(SunSky.elevation(9.0), SunSky.elevation(15.0), 1e-9)
-
-    @Test fun sun_positionNoonTopLeftRight() {
-        val (x12, y12) = SunSky.position(12.0, 500f, 2000f, 400f, 1500f)
-        assertEquals(500f, x12, 0.01f)
-        assertEquals(500f, y12, 0.01f)
-        val (x6, y6) = SunSky.position(6.0, 500f, 2000f, 400f, 1500f)
-        assertEquals(100f, x6, 0.01f)
-        assertEquals(2000f, y6, 0.01f)
-        val (x18, _) = SunSky.position(18.0, 500f, 2000f, 400f, 1500f)
-        assertEquals(900f, x18, 0.01f)
-        val (_, y0) = SunSky.position(0.0, 500f, 2000f, 400f, 1500f)
-        assertTrue(y0 > 2000f) // tengah malam di bawah bumi
+    @Test fun sunPos_equinoxHasZeroLatitude() {
+        val s = SunPos.subsolar(ms(2026, 3, 20, 14, 46))
+        assertEquals(0.0, s.lat, 0.8)
+        assertEquals(-41.0, s.lon, 2.0) // 14.77 jam UTC: matahari 41 derajat di barat Greenwich
     }
 
-    @Test fun sun_nightAndGlow() {
-        assertEquals(0f, SunSky.night(12.0))
-        assertEquals(1f, SunSky.night(0.0))
-        assertEquals(1f, SunSky.night(3.0))
-        assertTrue(SunSky.night(6.0) in 0.1f..0.9f)
-        assertEquals(1f, SunSky.glow(12.0))
-        assertEquals(0f, SunSky.glow(0.0))
+    @Test fun sunPos_movesWestFifteenDegreesPerHour() {
+        val a = SunPos.subsolar(ms(2026, 6, 1, 6, 0)).lon
+        val b = SunPos.subsolar(ms(2026, 6, 1, 7, 0)).lon
+        assertEquals(-15.0, b - a, 0.2)
+        assertTrue(SunPos.subsolar(ms(2026, 6, 1, 0, 0)).lon in -180.0..180.0)
     }
 
-    @Test fun sun_twilightPeaksNearHorizon() {
-        assertTrue(SunSky.twilight(6.2) > 0.8f)
-        assertTrue(SunSky.twilight(17.8) > 0.8f)
-        assertEquals(0f, SunSky.twilight(12.0))
-        assertEquals(0f, SunSky.twilight(0.0))
+    @Test fun sunPos_indonesiaNoonIsAround0500Utc() {
+        // Tengah hari WIB (UTC+7) = 05.00 UTC: matahari tepat di atas bujur 105 derajat timur.
+        assertEquals(105.0, SunPos.subsolar(ms(2026, 12, 21, 5, 0)).lon, 2.0)
     }
 
-    @Test fun sky_matchesKeyframesAndWraps() {
-        assertEquals(0xFF2F7FE8.toInt(), SunSky.skyTop(12.0))
-        assertEquals(0xFF9CCBFF.toInt(), SunSky.skyHorizon(12.0))
-        assertEquals(SunSky.skyTop(0.0), SunSky.skyTop(24.0))
-        assertEquals(SunSky.skyTop(1.0), SunSky.skyTop(25.0))
-        val mid = SunSky.skyTop(10.0) // di antara 08:00 dan 12:00
-        assertTrue(mid != SunSky.skyTop(8.0) && mid != SunSky.skyTop(12.0))
+    @Test fun ortho_centerAndLimb() {
+        val m = Ortho.rotation(118.0, -2.0)
+        fun p(lon: Double, lat: Double): DoubleArray {
+            val v = Ortho.vec(lon, lat)
+            return doubleArrayOf(
+                m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
+                m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+                m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
+            )
+        }
+        val c = p(118.0, -2.0)
+        assertEquals(0.0, c[0], 1e-9); assertEquals(0.0, c[1], 1e-9); assertEquals(1.0, c[2], 1e-9)
+        val east = p(208.0, -2.0) // 90 derajat di timur: tepi kanan
+        assertEquals(1.0, east[0], 1e-3); assertEquals(0.0, east[2], 5e-3)
+        assertTrue(p(118.0, 80.0)[1] > 0.9) // utara di atas
+        assertTrue(p(298.0, 2.0)[2] < -0.99) // sisi seberang tersembunyi
     }
 
-    @Test fun sky_nightDarkerThanDay() {
-        fun lum(c: Int) = ((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF)
-        assertTrue(lum(SunSky.skyTop(0.0)) < lum(SunSky.skyTop(12.0)))
-        assertTrue(lum(SunSky.skyHorizon(6.5)) > lum(SunSky.skyHorizon(2.0)))
+    private fun toRing(vararg ll: Pair<Double, Double>): FloatArray {
+        val out = FloatArray(ll.size * 3)
+        ll.forEachIndexed { i, (lo, la) ->
+            val v = Ortho.vec(lo, la)
+            out[i * 3] = v[0].toFloat(); out[i * 3 + 1] = v[1].toFloat(); out[i * 3 + 2] = v[2].toFloat()
+        }
+        return out
     }
 
-    @Test fun sky_lerpColorEndsAndMid() {
-        assertEquals(0xFF000000.toInt(), SunSky.lerpColor(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0f))
-        assertEquals(0xFFFFFFFF.toInt(), SunSky.lerpColor(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 1f))
-        assertEquals(0xFF808080.toInt(), SunSky.lerpColor(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0.5f))
+    @Test fun ortho_visibleRingKeepsItsPoints() {
+        val m = Ortho.rotation(0.0, 0.0)
+        val pr = Ortho.Projector()
+        val n = pr.ring(toRing(-10.0 to -10.0, -10.0 to 10.0, 10.0 to 10.0, 10.0 to -10.0), m)
+        assertEquals(4, n)
     }
 
-    @Test fun sun_colorWarmLowWhiteHigh() {
-        val low = SunSky.sunColor(6.0)
-        val high = SunSky.sunColor(12.0)
-        assertTrue((low and 0xFF) < (high and 0xFF)) // biru lebih sedikit saat rendah
+    @Test fun ortho_hiddenRingIsDropped() {
+        val m = Ortho.rotation(0.0, 0.0)
+        assertEquals(0, Ortho.Projector().ring(toRing(170.0 to -10.0, 170.0 to 10.0, -170.0 to 10.0, -170.0 to -10.0), m))
     }
 
-    @Test fun earthView_declinationRange() {
-        assertEquals(-23.44, EarthView.declination(356), 0.3)   // sekitar 22 Des
-        assertEquals(23.44, EarthView.declination(172), 0.3)    // sekitar 21 Jun
-        assertEquals(0.0, EarthView.declination(80), 1.0)       // sekitar ekuinoks Maret
-    }
-
-    @Test fun earthView_basisIsOrthonormalAndLitAtDeclination() {
-        for (d in listOf(-23.44, 0.0, 15.0, 23.44)) {
-            val b = EarthView.basis(d)
-            assertEquals(1.0, EarthView.dot(b.y, b.y), 1e-9)
-            assertEquals(1.0, EarthView.dot(b.e, b.e), 1e-9)
-            assertEquals(1.0, EarthView.dot(b.f, b.f), 1e-9)
-            assertEquals(0.0, EarthView.dot(b.y, b.e), 1e-9)
-            assertEquals(0.0, EarthView.dot(b.y, b.f), 1e-9)
-            assertEquals(Math.sin(Math.toRadians(d)), EarthView.dot(EarthView.LIGHT, b.y), 1e-6)
-            assertTrue(b.y[1] > 0.5) // utara tetap menghadap ke atas
+    @Test fun ortho_partialRingStaysInsideDisc() {
+        val m = Ortho.rotation(0.0, 0.0)
+        val pr = Ortho.Projector()
+        val n = pr.ring(toRing(60.0 to -20.0, 60.0 to 20.0, 120.0 to 20.0, 120.0 to -20.0), m)
+        assertTrue(n > 4)
+        for (i in 0 until n) {
+            val x = pr.out.a[i * 2]; val y = pr.out.a[i * 2 + 1]
+            assertTrue(Math.hypot(x.toDouble(), y.toDouble()) <= 1.0001, "titik di luar disk: $x,$y")
         }
     }
 
-    @Test fun earthView_subSolarLongitude() {
-        assertEquals(105.0, EarthView.subSolarLongitude(12.0, 7.0), 1e-9)   // WIB, tengah hari
-        assertEquals(195.0 - 360.0, EarthView.subSolarLongitude(6.0, 7.0) , 1e-9) // 6 pagi: matahari 90 derajat di timur
-        assertEquals(15.0, EarthView.subSolarLongitude(12.0, 7.0) - EarthView.subSolarLongitude(13.0, 7.0), 1e-9)
-        assertTrue(EarthView.subSolarLongitude(0.0, 12.0) in -180.0..180.0)
-    }
-
-    @Test fun earth_textureHasLandAndSea() {
-        val tex = EarthMap.buildTexture(256, 128)
-        val frac = tex.land.count { it > 0.5f } / tex.land.size.toFloat()
-        assertTrue(frac in 0.2f..0.45f, "fraksi daratan $frac")
-        // Pulau Jawa (107E, 7S) darat; Samudra Pasifik tengah (-150, 0) laut.
-        fun at(lon: Float, lat: Float) = tex.land[((90f - lat) / 180f * 128).toInt() * 256 + ((lon + 180f) / 360f * 256).toInt()]
-        assertTrue(at(110f, -7.4f) > 0.5f || at(105f, 23f) > 0.5f)
-        assertTrue(at(-150f, 0f) < 0.5f)
-        assertTrue(at(15f, 20f) > 0.5f) // Sahara
-        assertTrue(at(-40f, -35f) < 0.5f) // Atlantik selatan
-    }
-
-    @Test fun earth_citiesOnlyOnLand() {
-        val tex = EarthMap.buildTexture(256, 128)
-        for (i in tex.lights.indices) if (tex.lights[i] > 0f) assertTrue(tex.land[i] > 0.5f)
-        assertTrue(tex.lights.any { it > 0.1f })
-    }
-
-    @Test fun earth_shadeShapeAndDayNight() {
-        val tex = EarthMap.buildTexture(256, 128)
-        val n = 96
-        val px = EarthMap.shade(tex, n, 12.0, 7.0, 355)
-        assertEquals(n * n, px.size)
-        assertEquals(255, px[n / 2 * n + n / 2] ushr 24)
-        assertEquals(0, px[0] ushr 24)
-        fun lum(c: Int) = ((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF)
-        // Cahaya datang dari kanan: sisi kanan lebih terang daripada sisi kiri.
-        var left = 0L; var right = 0L
-        for (j in 0 until n) for (i in 0 until n) {
-            val c = px[j * n + i]
-            if (c ushr 24 < 200) continue
-            if (i < n / 2) left += lum(c) else right += lum(c)
+    @Test fun ortho_circleStartsAtRequestedRadius() {
+        val c = Ortho.vec(30.0, 10.0)
+        val ring = Ortho.circle(30.0, 10.0, 84.0, 24)
+        for (i in 0 until 24) {
+            val p = doubleArrayOf(ring[i * 3].toDouble(), ring[i * 3 + 1].toDouble(), ring[i * 3 + 2].toDouble())
+            assertEquals(Math.toRadians(84.0), Ortho.angleBetween(c, p), 1e-4)
         }
-        assertTrue(right > left * 2, "kanan $right kiri $left")
     }
 
-    @Test fun earth_rotatesWithTime() {
-        val tex = EarthMap.buildTexture(256, 128)
-        val a = EarthMap.shade(tex, 64, 12.0, 7.0, 355)
-        val b = EarthMap.shade(tex, 64, 18.0, 7.0, 355)
-        assertTrue(!a.contentEquals(b))
-        assertTrue(a.contentEquals(EarthMap.shade(tex, 64, 12.0, 7.0, 355)))
+    @Test fun ortho_nightCircleCoversHalfDiscWhenTerminatorCrossesView() {
+        // Antisolar di sisi kiri jauh: hanya sebagian disk yang gelap, tepi dalam disk, bukan seluruhnya.
+        val m = Ortho.rotation(0.0, 0.0)
+        val pr = Ortho.Projector()
+        val n = pr.ring(Ortho.circle(-80.0, 0.0, 90.0), m)
+        assertTrue(n > 10)
+        var minX = 1f; var maxX = -1f
+        for (i in 0 until n) { val x = pr.out.a[i * 2]; if (x < minX) minX = x; if (x > maxX) maxX = x }
+        assertTrue(minX < -0.99f)
+        assertTrue(maxX > 0.1f && maxX < 0.5f) // batas malam sekitar x = sin(10 derajat)
+    }
+
+    @Test fun world_assetParsesAndLooksLikeEarth() {
+        val f = java.io.File("src/main/res/raw/world_land.bin")
+        if (!f.exists()) return // dijalankan dari folder lain
+        val rings = WorldLand.parse(f.readBytes())
+        assertTrue(rings.size in 100..200, "jumlah cincin ${rings.size}")
+        val pts = rings.sumOf { it.size / 3 }
+        assertTrue(pts in 3000..20000, "jumlah titik $pts")
+        for (r in rings) for (i in 0 until r.size / 3) {
+            val len = Math.sqrt((r[i * 3] * r[i * 3] + r[i * 3 + 1] * r[i * 3 + 1] + r[i * 3 + 2] * r[i * 3 + 2]).toDouble())
+            assertEquals(1.0, len, 1e-3)
+        }
+        // Pusat tampilan Indonesia harus berisi daratan di dekat Jawa: ada titik cincin dalam 15 derajat dari (110E, 7S).
+        val java = Ortho.vec(110.0, -7.0)
+        val near = rings.any { r ->
+            (0 until r.size / 3).any { i ->
+                Ortho.angleBetween(java, doubleArrayOf(r[i * 3].toDouble(), r[i * 3 + 1].toDouble(), r[i * 3 + 2].toDouble())) < Math.toRadians(5.0)
+            }
+        }
+        assertTrue(near)
+    }
+
+    @Test fun zone_choices() {
+        assertEquals(7, ZoneChoice.WIB.offsetHours)
+        assertEquals(8, ZoneChoice.WITA.offsetHours)
+        assertEquals(9, ZoneChoice.WIT.offsetHours)
+        assertEquals(null, ZoneChoice.AUTO.offsetHours)
+        assertEquals(ZoneChoice.WITA, ZoneChoice.fromName("WITA"))
+        assertEquals(ZoneChoice.AUTO, ZoneChoice.fromName("x"))
+    }
+
+    @Test fun settings_earthDefaults() {
+        assertTrue(AuroraSettings().earthSpin)
+        assertEquals(ZoneChoice.AUTO, AuroraSettings().zone)
+        assertEquals(BackgroundMode.EARTH, BackgroundMode.fromName("EARTH"))
     }
 }

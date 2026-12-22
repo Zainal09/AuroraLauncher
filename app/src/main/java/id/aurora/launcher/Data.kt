@@ -10,6 +10,7 @@ import androidx.core.graphics.drawable.toBitmap
 import id.aurora.launcher.logic.AppRef
 import id.aurora.launcher.logic.AuroraSettings
 import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.ZoneChoice
 import id.aurora.launcher.logic.GridSize
 import id.aurora.launcher.logic.HomeLayout
 import id.aurora.launcher.logic.HomeState
@@ -53,6 +54,8 @@ class SettingsStore(ctx: Context) {
         grid = GridSize.fromName(sp.getString("grid", null)),
         gestures = sp.getBoolean("gestures", true),
         iconStyle = IconStyle.fromName(sp.getString("iconStyle", null)),
+        zone = ZoneChoice.fromName(sp.getString("zone", null)),
+        earthSpin = sp.getBoolean("earthSpin", true),
     ).sanitized()
 
     fun loadHome(): HomeState = HomeLayout.decode(sp.getString("home_order", null), sp.getString("home_folders", null))
@@ -74,6 +77,8 @@ class SettingsStore(ctx: Context) {
             .putString("grid", s.grid.name)
             .putBoolean("gestures", s.gestures)
             .putString("iconStyle", s.iconStyle.name)
+            .putString("zone", s.zone.name)
+            .putBoolean("earthSpin", s.earthSpin)
             .apply()
     }
 }

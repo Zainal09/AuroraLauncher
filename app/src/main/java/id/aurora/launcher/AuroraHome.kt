@@ -54,6 +54,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import id.aurora.launcher.logic.Accents
 import id.aurora.launcher.logic.AuroraSettings
 import id.aurora.launcher.logic.BackgroundMode
+import id.aurora.launcher.logic.ZoneChoice
 import id.aurora.launcher.logic.Badges
 import id.aurora.launcher.logic.Effects
 import id.aurora.launcher.logic.GridSize
@@ -97,6 +105,8 @@ import id.aurora.launcher.logic.Layout
 import id.aurora.launcher.logic.Paging
 import id.aurora.launcher.logic.glassAlpha
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -122,7 +132,7 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
         store.save(settings)
     }
 
-    val dark = settings.theme.isDark(isSystemInDarkTheme())
+    val dark = settings.theme.isDark(isSystemInDarkTheme()) || settings.background == BackgroundMode.EARTH
     val palette = remember(settings, dark) {
         Palette(dark, Accents.color(settings.accentIndex), glassAlpha(settings.blur, dark), Effects.panelAlpha(Build.VERSION.SDK_INT))
     }
@@ -216,7 +226,11 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
     }
 
     Box(Modifier.fillMaxSize().then(backdrop)) {
-        if (settings.background != BackgroundMode.WALLPAPER) AuroraBackground(palette, Modifier.fillMaxSize())
+        when (settings.background) {
+            BackgroundMode.WALLPAPER -> {}
+            BackgroundMode.EARTH -> EarthBackground(settings.earthSpin, Modifier.fillMaxSize())
+            BackgroundMode.AURORA -> AuroraBackground(palette, Modifier.fillMaxSize())
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -235,6 +249,7 @@ fun AuroraHome(refreshKey: Int, widgets: WidgetController) {
                 sizeSp = GridMetrics.clockSize(screenH) * 0.92f,
                 notifTotal = badges.values.sum(),
                 showGlance = screenH >= 760f,
+                zone = settings.zone,
                 onNotifClick = { overlay = Overlay.SETTINGS },
                 onLongPress = { overlay = Overlay.SETTINGS },
             )
@@ -361,13 +376,15 @@ private fun Clock(
     sizeSp: Float,
     notifTotal: Int,
     showGlance: Boolean,
+    zone: ZoneChoice,
     onNotifClick: () -> Unit,
     onLongPress: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val now by produceState(LocalDateTime.now()) {
+    val zoneId = remember(zone) { zone.offsetHours?.let { ZoneOffset.ofHours(it) as ZoneId } ?: ZoneId.systemDefault() }
+    val now by produceState(LocalDateTime.now(zoneId), zoneId) {
         while (true) {
-            value = LocalDateTime.now()
+            value = LocalDateTime.now(zoneId)
             delay(1000)
         }
     }
@@ -665,4 +682,35 @@ fun GlassBar(p: Palette, content: @Composable () -> Unit) {
             .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) { content() }
+}
+
+/** Latar "Bumi 24 Jam": bola dunia nyata dengan sisi malam sesuai matahari asli. */
+@Composable
+private fun EarthBackground(spin: Boolean, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current.density * 0.8f
+    var renderer by remember { mutableStateOf<EarthRenderer?>(null) }
+    var tick by remember { mutableLongStateOf(0L) }
+    val start = remember { android.os.SystemClock.elapsedRealtime() }
+    LaunchedEffect(Unit) {
+        renderer = withContext(Dispatchers.Default) { runCatching { EarthRenderer.load(ctx) }.getOrNull() }
+    }
+    LaunchedEffect(spin) {
+        while (true) {
+            tick = android.os.SystemClock.elapsedRealtime()
+            delay(if (spin) 42L else 30_000L)
+        }
+    }
+    Box(
+        modifier
+            .background(Color(0xFF050914))
+            .drawBehind {
+                val r = renderer ?: return@drawBehind
+                val t = tick // dibaca di fase gambar saja
+                val lon = EarthRenderer.viewLon(spin, t - start)
+                drawIntoCanvas { c ->
+                    r.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), lon, System.currentTimeMillis(), density)
+                }
+            },
+    )
 }

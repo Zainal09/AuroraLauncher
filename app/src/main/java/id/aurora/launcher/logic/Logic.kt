@@ -110,7 +110,7 @@ enum class GridSize(val columns: Int, val rows: Int, val label: String) {
 }
 
 enum class BackgroundMode {
-    AURORA, WALLPAPER;
+    AURORA, WALLPAPER, EARTH;
 
     companion object {
         fun fromName(name: String?): BackgroundMode = entries.firstOrNull { it.name == name } ?: AURORA
@@ -140,6 +140,8 @@ data class AuroraSettings(
     val grid: GridSize = GridSize.G4X6,
     val gestures: Boolean = true,
     val iconStyle: IconStyle = IconStyle.ORIGINAL,
+    val zone: ZoneChoice = ZoneChoice.AUTO,
+    val earthSpin: Boolean = true,
 ) {
     fun sanitized(): AuroraSettings = copy(
         accentIndex = accentIndex.coerceIn(0, Accents.COLORS.lastIndex),
