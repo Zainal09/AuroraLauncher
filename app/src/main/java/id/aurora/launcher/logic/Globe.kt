@@ -88,11 +88,12 @@ object Ortho {
             val n = world.size / 3
             out.clear()
             clipped = false
+            contourCount = 0
             if (n < 3) return 0
             if (rx.size < n) {
                 rx = FloatArray(n); ry = FloatArray(n); rz = FloatArray(n)
             }
-            var start = -1
+            var anyVisible = false
             for (i in 0 until n) {
                 val x = world[i * 3].toDouble()
                 val y = world[i * 3 + 1].toDouble()
@@ -100,39 +101,119 @@ object Ortho {
                 rx[i] = (m[0] * x + m[1] * y + m[2] * z).toFloat()
                 ry[i] = (m[3] * x + m[4] * y + m[5] * z).toFloat()
                 rz[i] = (m[6] * x + m[7] * y + m[8] * z).toFloat()
-                if (start < 0 && rz[i] >= 0f) start = i
+                if (rz[i] >= 0f) anyVisible = true
             }
-            if (start < 0) return 0
-            var exitAng = Double.NaN
+            if (!anyVisible) return 0
+            // Mulai dari titik tampak yang titik sebelumnya tersembunyi (masuk dari cakrawala).
+            var start = -1
+            for (i in 0 until n) {
+                if (rz[i] >= 0f && rz[(i + n - 1) % n] < 0f) { start = i; break }
+            }
+            if (start < 0) {
+                // seluruh cincin tampak
+                for (i in 0 until n) out.add(rx[i], ry[i])
+                contourStart(0)
+                return out.n
+            }
+            clipped = true
+            tmp.clear()
+            runs = 0
+            // Entri awal: potongan sisi (start-1 -> start)
+            cross((start + n - 1) % n, start)
+            beginRun(Math.atan2(cy.toDouble(), cx.toDouble()))
+            tmp.add(cx, cy)
             for (k in 0 until n) {
                 val i = (start + k) % n
-                val j = (start + k + 1) % n
+                val j = (i + 1) % n
                 val visI = rz[i] >= 0f
                 val visJ = rz[j] >= 0f
-                if (visI) out.add(rx[i], ry[i])
-                if (visI != visJ) {
-                    clipped = true
-                    val t = rz[i] / (rz[i] - rz[j])
-                    var cx = rx[i] + t * (rx[j] - rx[i])
-                    var cy = ry[i] + t * (ry[j] - ry[i])
-                    val len = hypot(cx.toDouble(), cy.toDouble()).toFloat()
-                    if (len < 1e-6f) {
-                        val l2 = hypot(rx[i].toDouble(), ry[i].toDouble()).toFloat().coerceAtLeast(1e-6f)
-                        cx = rx[i] / l2; cy = ry[i] / l2
-                    } else {
-                        cx /= len; cy /= len
+                if (visI) tmp.add(rx[i], ry[i])
+                if (visI && !visJ) {
+                    cross(i, j)
+                    tmp.add(cx, cy)
+                    endRun(Math.atan2(cy.toDouble(), cx.toDouble()))
+                } else if (!visI && visJ && k < n - 1) {
+                    cross(i, j)
+                    beginRun(Math.atan2(cy.toDouble(), cx.toDouble()))
+                    tmp.add(cx, cy)
+                }
+            }
+            // Hubungkan: dari titik keluar, susuri tepi searah jarum jam ke titik masuk terdekat.
+            java.util.Arrays.fill(used, 0, runs, false)
+            for (first in 0 until runs) {
+                if (used[first]) continue
+                contourStart(out.n)
+                var cur = first
+                var guard = 0
+                while (guard++ <= runs) {
+                    used[cur] = true
+                    val a = tmp.a
+                    for (q in runFrom[cur] until runTo[cur]) out.add(a[q * 2], a[q * 2 + 1])
+                    var best = -1
+                    var bestD = Double.MAX_VALUE
+                    for (q in 0 until runs) {
+                        if (used[q] && q != first) continue
+                        var d = (exitA[cur] - entA[q]) % (2 * PI)
+                        if (d < 0) d += 2 * PI
+                        if (d < bestD) { bestD = d; best = q }
                     }
-                    val ang = atan2(cy.toDouble(), cx.toDouble())
-                    if (visI) {
-                        out.add(cx, cy)
-                        exitAng = ang
-                    } else {
-                        if (!exitAng.isNaN()) arcClockwise(exitAng, ang)
-                        out.add(cx, cy)
-                    }
+                    if (best < 0) break
+                    arcClockwise(exitA[cur], entA[best])
+                    if (best == first) break
+                    cur = best
                 }
             }
             return out.n
+        }
+
+        private var cx = 0f
+        private var cy = 0f
+        private val tmp = PointBuf()
+        private var runs = 0
+        private var runFrom = IntArray(64)
+        private var runTo = IntArray(64)
+        private var entA = DoubleArray(64)
+        private var exitA = DoubleArray(64)
+        private var used = BooleanArray(64)
+
+        /** Awal tiap kontur di [out] (indeks titik); jumlahnya [contourCount]. */
+        var contourStarts = IntArray(16)
+        var contourCount = 0
+
+        private fun contourStart(at: Int) {
+            if (contourCount == contourStarts.size) contourStarts = contourStarts.copyOf(contourCount * 2)
+            contourStarts[contourCount++] = at
+        }
+
+        private fun beginRun(ang: Double) {
+            if (runs == runFrom.size) {
+                val s = runs * 2
+                runFrom = runFrom.copyOf(s); runTo = runTo.copyOf(s)
+                entA = entA.copyOf(s); exitA = exitA.copyOf(s); used = used.copyOf(s)
+            }
+            runFrom[runs] = tmp.n
+            entA[runs] = ang
+        }
+
+        private fun endRun(ang: Double) {
+            runTo[runs] = tmp.n
+            exitA[runs] = ang
+            runs++
+        }
+
+        // Titik potong sisi (i,j) dengan cakrawala, hasil di cx,cy (satuan panjang 1).
+        private fun cross(i: Int, j: Int) {
+            val t = rz[i] / (rz[i] - rz[j])
+            var x = rx[i] + t * (rx[j] - rx[i])
+            var y = ry[i] + t * (ry[j] - ry[i])
+            val len = hypot(x.toDouble(), y.toDouble()).toFloat()
+            if (len < 1e-6f) {
+                val l2 = hypot(rx[i].toDouble(), ry[i].toDouble()).toFloat().coerceAtLeast(1e-6f)
+                x = rx[i] / l2; y = ry[i] / l2
+            } else {
+                x /= len; y /= len
+            }
+            cx = x; cy = y
         }
 
         // Dari sudut a0 ke a1 searah jarum jam (sudut menurun) menyusuri tepi bola.
@@ -175,11 +256,30 @@ object WorldLand {
         repeat(count) {
             val n = bb.int
             val xyz = FloatArray(n * 3)
+            val lons = DoubleArray(n)
+            val lats = DoubleArray(n)
             for (i in 0 until n) {
                 val lon = bb.short / 100.0
                 val lat = bb.short / 100.0
+                lons[i] = lon; lats[i] = lat
                 val v = Ortho.vec(lon, lat)
                 xyz[i * 3] = v[0].toFloat(); xyz[i * 3 + 1] = v[1].toFloat(); xyz[i * 3 + 2] = v[2].toFloat()
+            }
+            // Cincin lubang (danau seperti Laut Kaspia) berlawanan arah jarum jam. Balik urutannya supaya
+            // bagian dalamnya adalah danau itu sendiri; isi EVEN_ODD lalu melubangi daratan.
+            var area = 0.0
+            for (i in 0 until n) {
+                val j = (i + 1) % n
+                area += lons[i] * lats[j] - lons[j] * lats[i]
+            }
+            val span = (lons.maxOrNull() ?: 0.0) - (lons.minOrNull() ?: 0.0)
+            if (area > 0 && span < 90.0) {
+                for (i in 0 until n / 2) {
+                    val k = n - 1 - i
+                    for (c in 0..2) {
+                        val t = xyz[i * 3 + c]; xyz[i * 3 + c] = xyz[k * 3 + c]; xyz[k * 3 + c] = t
+                    }
+                }
             }
             rings.add(xyz)
         }

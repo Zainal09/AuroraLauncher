@@ -165,10 +165,14 @@ class EarthRenderer(private val rings: List<FloatArray>) {
 
     private fun addRing(path: Path, cx: Float, cy: Float, r: Float) {
         val a = proj.out.a
-        val n = proj.out.n
-        path.moveTo(cx + r * a[0], cy - r * a[1])
-        for (i in 1 until n) path.lineTo(cx + r * a[i * 2], cy - r * a[i * 2 + 1])
-        path.close()
+        for (k in 0 until proj.contourCount) {
+            val from = proj.contourStarts[k]
+            val to = if (k + 1 < proj.contourCount) proj.contourStarts[k + 1] else proj.out.n
+            if (to - from < 3) continue
+            path.moveTo(cx + r * a[from * 2], cy - r * a[from * 2 + 1])
+            for (i in from + 1 until to) path.lineTo(cx + r * a[i * 2], cy - r * a[i * 2 + 1])
+            path.close()
+        }
     }
 
     private fun addVisibleLine(path: Path, xyz: FloatArray, cx: Float, cy: Float, r: Float) {
